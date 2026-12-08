@@ -82,8 +82,27 @@ const { ipcRenderer } = require('electron');
   let swipe = null; // { axis, kind, amount, dx, dy, off, wheel, target }
   let swipeTimer = null;
 
-  // a mouse wheel turns in notches of 120; a touchpad moves by any amount
-  const notch = (e) => e.deltaMode !== 0 || (Math.abs(e.wheelDeltaY) % 120 === 0 && Math.abs(e.wheelDeltaX) % 120 === 0);
+  // Mouse wheel or touchpad? The browser doesn't say, so it's told by how the scrolling comes (the same as renderer/swipe.js
+  // wheelSource; keep the two alike). A wheel turns in even steps: notches of 120, or for a high-resolution wheel, even
+  // fractions of one (15, 30…), all multiples of one size. A touchpad sends a quick, steady stream of small uneven steps.
+  // It counts as a wheel until it shows it's a touchpad: steps with nothing bigger than 4 in common, coming at least
+  // three times within 30 ms of the one before. After 350 ms without scrolling, it's told afresh.
+  function wheelSource() {
+    let common = 0;
+    let quick = 0;
+    let last = -Infinity;
+    let notched = false;
+    const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    return (e) => {
+      const gap = e.timeStamp - last;
+      last = e.timeStamp;
+      if (gap > 350) { common = 0; quick = 0; notched = false; } else if (gap <= 30) quick += 1;
+      if (e.deltaMode !== 0) notched = true; // (lines or pages)
+      for (const v of [e.wheelDeltaX, e.wheelDeltaY]) { const n = Math.abs(Math.trunc(v || 0)); if (n) common = gcd(common, n); }
+      return notched || !(common && common < 5 && quick >= 3);
+    };
+  }
+  const isWheel = wheelSource();
 
   // Whether what's under the pointer, or the page, can still scroll that way (dir -1: left or up, 1: right or down).
   function scrollsFurther(start, axis, dir) {
@@ -113,7 +132,9 @@ const { ipcRenderer } = require('electron');
 
   window.addEventListener('wheel', (e) => {
     if (e.ctrlKey) return; // pinching to zoom
-    if (!swipe) swipe = { axis: null, kind: null, amount: 0, dx: 0, dy: 0, off: false, wheel: notch(e), target: e.composedPath()[0] };
+    const wheel = isWheel(e);
+    if (!swipe) swipe = { axis: null, kind: null, amount: 0, dx: 0, dy: 0, off: false, wheel, target: e.composedPath()[0] };
+    swipe.wheel = wheel; // (a touchpad may take a few steps to show it is one)
     clearTimeout(swipeTimer);
     swipeTimer = setTimeout(endSwipe, swipe.wheel ? WHEEL_GAP : SWIPE_GAP);
     if (e.defaultPrevented && !swipe.off) {

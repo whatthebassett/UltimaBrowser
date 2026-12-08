@@ -21,9 +21,9 @@ Windows 10 and 11 &nbsp;·&nbsp; macOS on Apple Silicon &nbsp;·&nbsp; Free
 
 <br>
 
-## What's new in 0.6.4
+## What's new in 0.6.5
 
-Ultima now fills in your addresses and payment cards, and brings everything over from your password manager. If you're already on Ultima, it updates itself next time you close it, or now from Settings → About.
+Ultima now fills in your addresses and payment cards, and brings everything over from your password manager. 0.6.5 also fixes mouse scrolling setting off trackpad gestures. If you're already on Ultima, it updates itself next time you close it, or now from Settings → About.
 
 ### Addresses and cards
 
@@ -46,6 +46,7 @@ Bring your logins, cards and addresses from Bitwarden, 1Password, LastPass, Dash
 
 ### Fixed
 
+- Scrolling with a mouse no longer goes back or reloads the page when trackpad gestures are set to Trackpad only.
 - Ultima now runs on Chromium 156.0.8078.109, with its latest security fixes.
 
 [Every release](https://github.com/whatthebassett/UltimaBrowser/releases)

@@ -336,9 +336,10 @@ function initSpaceUi() {
   // two-finger horizontal swipe on the sidebar switches spaces (with Full control, Shift+scroll with a mouse too: swipe.js)
   let swipe = 0;
   let lockedUntil = 0;
+  const isWheel = wheelSource(); // (mouse wheel or touchpad: swipe.js)
   $('#sidebar').addEventListener('wheel', (e) => {
     if (tabsAcross()) return; // (across the top, sideways scrolls the tabs)
-    const wheel = wheelNotch(e);
+    const wheel = isWheel(e);
     if (!swipeAllowed(wheel)) return;
     let { deltaX: x, deltaY: y } = e;
     if (wheel && e.shiftKey && !x) [x, y] = [y, 0];

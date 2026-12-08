@@ -5,6 +5,13 @@
 // sentences on what it is, items: [what, one short sentence] for its parts }.
 const PATCH_NOTES = [
   {
+    version: '0.6.5',
+    date: '2026-12-08',
+    fixed: [
+      ['Mouse scrolling', 'Scrolling with a mouse no longer goes back or reloads the page when trackpad gestures are set to Trackpad only.'],
+    ],
+  },
+  {
     version: '0.6.4',
     date: '2026-12-08',
     new: [
