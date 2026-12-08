@@ -5,6 +5,23 @@
 // sentences on what it is, items: [what, one short sentence] for its parts }.
 const PATCH_NOTES = [
   {
+    version: '0.6.4',
+    date: '2026-12-08',
+    new: [
+      ['Addresses and cards', 'Ultima saves your addresses and payment cards and fills them in at checkout.'],
+      ['Import from password managers', 'Bring your logins, cards and addresses from Bitwarden, 1Password, LastPass and more.'],
+      ['Trackpad gestures setting', 'Turn swipes off, keep them to a trackpad, or use them with a mouse wheel too.'],
+      ['Clear tabs', 'A Clear button beside New Tab closes the tabs below it, except the one you’re on.'],
+    ],
+    improved: [
+      ['Download progress', 'A half ring over the Downloads button fills as your downloads come in.'],
+      ['Edit sidebar', 'The Edit sidebar panel now opens in the bottom left corner, beside the sidebar.'],
+    ],
+    fixed: [
+      ['Security', 'Ultima now runs on Chromium 156.0.8078.109, with its latest security fixes.'],
+    ],
+  },
+  {
     version: '0.6.3',
     date: '2026-11-13',
     highlights: [

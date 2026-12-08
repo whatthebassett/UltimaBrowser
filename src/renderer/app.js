@@ -558,9 +558,37 @@ function onDownload(d) {
   if (here && !prev) toast(`Downloading ${d.filename}`, { label: 'Show', run: () => runCommand('open-downloads') });
   else if (here && prev.state !== 'completed' && d.state === 'completed') toast(`${d.filename} downloaded`, { label: 'Open', run: () => window.ultima.openDownload(d.id) });
   else if (here && (d.state === 'interrupted' || d.state === 'cancelled')) toast(`${d.filename} failed to download`);
-  $('.dl-badge').hidden = ![...B.downloads.values()].some((x) => x.state === 'progressing');
+  updateDownloadRing(d.state);
   rerenderIfShowing('downloads');
   if (WG.kind === 'downloads') renderWidget(); // the Downloads dropdown follows along (widgets.js)
+}
+
+// A half ring over the top of the Downloads button fills as everything downloading comes in (a short piece sweeps
+// along it when a size isn't known). It fills all the way and fades once the last one finishes (or just fades, when the last one failed).
+let dlRingDone = 0;
+function updateDownloadRing(lastState) {
+  const ring = $('.dl-ring');
+  if (!ring) return;
+  const active = [...B.downloads.values()].filter((x) => x.state === 'progressing' || x.state === 'paused');
+  const arc = $('.dl-arc', ring);
+  if (!active.length) {
+    if (ring.hasAttribute('hidden') || ring.classList.contains('done')) return;
+    ring.classList.remove('sweep', 'paused');
+    ring.classList.add('done');
+    if (lastState === 'completed') arc.style.strokeDashoffset = '0';
+    clearTimeout(dlRingDone);
+    dlRingDone = setTimeout(() => { ring.toggleAttribute('hidden', true); ring.classList.remove('done'); arc.style.strokeDashoffset = ''; }, 700);
+    return;
+  }
+  clearTimeout(dlRingDone);
+  ring.classList.remove('done');
+  ring.toggleAttribute('hidden', false); // (an <svg> has no .hidden)
+  const unknown = active.some((x) => !(x.total > 0));
+  ring.classList.toggle('sweep', unknown);
+  ring.classList.toggle('paused', active.every((x) => x.state === 'paused'));
+  const got = active.reduce((n, x) => n + Math.min(x.received || 0, x.total || 0), 0);
+  const all = active.reduce((n, x) => n + (x.total || 0), 0);
+  arc.style.strokeDashoffset = unknown ? '' : String(100 - Math.max(3, Math.min(100, (got / all) * 100)));
 }
 
 // ---------- boot ----------
@@ -576,6 +604,7 @@ async function boot() {
   B.crashReportsReady = state.crashReportsReady; // (Settings → Privacy shows its switch only then)
   loadKeys(B.settings.keybindings, state.platform);
   for (const d of state.downloads) B.downloads.set(d.id, d);
+  updateDownloadRing();
   document.body.classList.toggle('mac', state.platform === 'darwin');
   // the mouse's back and forward buttons over Ultima itself (a built-in page) act on the tab in front; over the
   // vertical sidebar they switch to the previous or next space. Web pages pass theirs on themselves (webview-preload.js)
@@ -607,6 +636,8 @@ async function boot() {
   initBookmarkBar();
   $('.nt-icon').innerHTML = icon('plus', 16);
   $('#btn-newtab').onclick = () => openPalette('new');
+  $('.ct-icon').innerHTML = icon('arrowDown', 12);
+  $('#btn-clear-tabs').onclick = () => clearTabs();
   $('#urlbar').onclick = (e) => runCommand(e.target.closest('#btn-url-menu') ? 'url-menu' : 'edit-url');
   $('#btn-url-menu').innerHTML = icon('sliders', 16);
   initExtensionsUi();
@@ -623,6 +654,8 @@ async function boot() {
   initTabHistory();
   initWidgets();
   initPasswordFill();
+  initAutofill(); // autofill.js
+  initManagerImport(); // pmimport.js
   $('#zoom-pill').onclick = () => zoom(activeTab(), 0);
 
   initTabStrip();
@@ -677,7 +710,7 @@ async function boot() {
   document.addEventListener('fullscreenchange', fullscreenFade);
 
   // Toolbar buttons shouldn't take focus from the page on click (that also triggered stray focus rings).
-  document.addEventListener('mousedown', (e) => { if (e.target.closest('.icon-btn, .urlbar, .newtab-row')) e.preventDefault(); });
+  document.addEventListener('mousedown', (e) => { if (e.target.closest('.icon-btn, .urlbar, .newtab-row, .clear-tabs')) e.preventDefault(); });
 
   // Tell main when a text box in the UI has focus, so single-key shortcuts don't fire while you type.
   let uiTyping = null;

@@ -36,11 +36,11 @@ npm run dist       # build the Windows installer into dist/ (needs the .NET SDK)
 
 ### macOS
 
-The Mac version (Apple Silicon) is built on GitHub's Mac machines, since a Mac app can only be built on macOS: **Actions → Build → Run workflow** (`.github/workflows/build.yml`) builds Windows and Mac together and keeps both installers as downloads; pushing a version tag (`git tag v0.1.0 && git push --tags`) also publishes them as a GitHub Release. On a Mac, `npm run dist:mac` does the same locally.
+The Mac version (Apple Silicon) is built locally on a Mac, since a Mac app can only be built on macOS: run `npm run dist:mac`, then add the `.dmg` and `.zip` to the GitHub Release by hand. The GitHub Actions workflow (`.github/workflows/build.yml`) builds Windows only.
 
 - You get `Ultima Browser-<version>-arm64.dmg` (a drag-to-Applications window, its background from `build/dmg/`, re-rendered with `npm run dmg-background`) and a `.zip`.
 - The app is ad-hoc signed, not with an Apple Developer ID, so on first launch macOS asks people to allow it in System Settings → Privacy & Security → **Open Anyway**. Signing and notarizing with a Developer ID can be added later.
-- For Netflix, add your EVS login as the repository secrets `EVS_ACCOUNT_NAME` and `EVS_PASSWD`; without them the builds still run, without the VMP signature. On macOS it's applied before code signing (`build/vmp-sign-mac.js`), the order castLabs requires there.
+- For Netflix, sign in to castLabs EVS on the Mac first (`npm run evs:login`); without it the build still runs, without the VMP signature. On macOS it's applied before code signing (`build/vmp-sign-mac.js`), the order castLabs requires there.
 
 The exe, window and taskbar icon is made from `logos/1_purple_gradient_badge_transparent.png`; the logo in the sidebar and settings and the installer's emblem from `logos/ultima_browser_emblem_transparent.png`. After changing either, run `npm run icons`.
 
@@ -139,7 +139,7 @@ src/preload.js        the window.ultima bridge
 src/renderer/         UI: tabs.js (sidebar + webviews), palette.js, pages.js (ultima:// pages), app.js
 installer/            the cinematic installer: src/ (C# host: install, uninstall, shortcuts), ui/ (the film), build.js
 build/make-icons.js   every icon, from the artwork in logos/ (Windows .ico, the Mac icon, the in-app logo)
-.github/workflows/    the Windows + Mac build on GitHub Actions
+.github/workflows/    the Windows build on GitHub Actions
 ```
 
 User data lives in `%APPDATA%\Ultima Browser`.

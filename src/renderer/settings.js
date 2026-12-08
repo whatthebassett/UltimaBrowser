@@ -154,6 +154,17 @@ function performanceRows() {
 }
 
 // what opens a link in a glance (glance-preload.js asks main, which reads settings.glanceTrigger)
+// what keeps saved logins, addresses and cards encrypted (safeStorage), by system (body.mac is set at boot)
+const osVault = () => (document.body.classList.contains('mac') ? 'your Mac’s keychain' : 'your Windows account');
+// what the bin is called there
+const osBin = () => (document.body.classList.contains('mac') ? 'Trash' : 'Recycle Bin');
+
+// two-finger swipes (swipe.js): settings.trackpadGestures
+const TRACKPAD_DESC = {
+  off: 'Swipes don’t go back, forward, reload or switch orbits.',
+  trackpad: 'Swipe with two fingers to go back, forward or reload, or to switch orbits.',
+  full: 'Your mouse wheel swipes too. Shift+scroll swipes sideways.',
+};
 const GLANCE_TRIGGERS = [['any', 'Alt+click, Shift+click or click and hold'], ['alt', 'Alt+click'], ['shift', 'Shift+click'], ['hold', 'Click and hold'], ['off', 'Off']];
 
 // The two tab layouts as little pictures of Ultima, in your colors: clicking one switches to it (tablayout.js)
@@ -205,6 +216,10 @@ const SETTINGS_TABS = [
       sGroup('Glance', [
         sRow('Open links in a glance with', 'Preview a link over the page without leaving it.',
           `<select class="field" data-setting="glanceTrigger">${GLANCE_TRIGGERS.map(([v, label]) => `<option value="${v}" ${(B.settings.glanceTrigger || 'any') === v ? 'selected' : ''}>${label}</option>`).join('')}</select>`),
+      ]),
+      sGroup('Trackpad', [
+        sRow('Trackpad gestures', TRACKPAD_DESC[swipeMode()],
+          sSeg('trackpadGestures', [['off', 'Off'], ['trackpad', 'Trackpad only'], ['full', 'Full control']])),
       ]),
       sGroup('Mini player', [
         sRow('Mini player', 'Watch a video in a small window of its own.', sSwitch('miniPlayer')),
@@ -381,7 +396,8 @@ const SETTINGS_TABS = [
     ].join(''),
   },
   { id: 'shortcuts', title: 'Keyboard shortcuts', icon: 'command', desc: 'Change, add or remove any shortcut in Ultima.', embed: (el, tab) => pageShortcuts(el, tab) },
-  { id: 'passwords', title: 'Passwords', icon: 'key', desc: 'Saved logins, encrypted with your Windows account.', embed: (el, tab) => pagePasswords(el, tab) },
+  { id: 'passwords', title: 'Passwords', icon: 'key', get desc() { return `Saved logins, encrypted with ${osVault()}.`; }, embed: (el, tab) => pagePasswords(el, tab) },
+  { id: 'autofill', title: 'Addresses and cards', icon: 'card', get desc() { return `Filled in at checkout and address forms, encrypted with ${osVault()}.`; }, embed: (el) => pageAutofill(el) }, // autofill.js
   {
     id: 'privacy', title: 'Privacy', icon: 'shield', desc: 'Dangerous sites, ads, trackers, browsing data and site permissions.',
     render: () => [
@@ -401,7 +417,7 @@ const SETTINGS_TABS = [
     ].join(''),
   },
   { id: 'sites', title: 'Site settings', icon: 'globe', desc: 'Choose what sites can do.', embed: (el) => pageSiteSettings(el) },
-  { id: 'import', title: 'Import', icon: 'import', desc: 'Bring bookmarks, history, tabs and passwords from other browsers.', embed: (el) => pageImport(el) },
+  { id: 'import', title: 'Import', icon: 'import', desc: 'Bring bookmarks, history, tabs and passwords from other browsers and password managers.', embed: (el) => pageImport(el) },
   {
     id: 'about', title: 'About', icon: 'sparkle', desc: '',
     render: () => `<div class="s-about">${LOGO.replace('class="logo"', 'class="logo s-about-logo"')}
@@ -422,7 +438,7 @@ const SETTINGS_TABS = [
 const SETTINGS_SECTIONS = [
   ['Basics', ['general', 'appearance', 'accessibility']],
   ['Browsing', ['spaces', 'address-bar', 'productivity', 'shortcuts', 'extensions']],
-  ['Privacy and security', ['privacy', 'sites', 'passwords']],
+  ['Privacy and security', ['privacy', 'sites', 'passwords', 'autofill']],
   ['Ultima', ['import', 'about']],
 ];
 function settingsSections() {

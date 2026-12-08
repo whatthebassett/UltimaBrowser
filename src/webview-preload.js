@@ -75,10 +75,11 @@ const { ipcRenderer } = require('electron');
 
   // Two-finger touchpad swipes (renderer/swipe.js shows them and acts on them): sideways past the edge of the page goes
   // back or forward, and down past its top reloads it. Only once the page itself can't scroll that way any more (a
-  // carousel or a wide table still scrolls), never for a mouse wheel, and not where the page turns it off
-  // (overscroll-behavior), as in Chrome.
+  // carousel or a wide table still scrolls), and not where the page turns it off (overscroll-behavior), as in Chrome.
+  // A mouse wheel's swipes are marked `wheel`: they only count when Settings → Trackpad gestures is Full control.
   const SWIPE_GAP = 160; // ms without scrolling that ends a swipe
-  let swipe = null; // { axis, kind, amount, dx, dy, off, target }
+  const WHEEL_GAP = 350; // (a wheel's notches come further apart)
+  let swipe = null; // { axis, kind, amount, dx, dy, off, wheel, target }
   let swipeTimer = null;
 
   // a mouse wheel turns in notches of 120; a touchpad moves by any amount
@@ -102,7 +103,7 @@ const { ipcRenderer } = require('electron');
     return (dir < 0 ? pos > 1 : max > 1 && pos < max - 1) || stops(document.documentElement) || Boolean(document.body && stops(document.body));
   }
 
-  const sendSwipe = (done) => ipcRenderer.sendToHost('ultima:swipe', { kind: swipe.kind, amount: swipe.amount, done });
+  const sendSwipe = (done) => ipcRenderer.sendToHost('ultima:swipe', { kind: swipe.kind, amount: swipe.amount, wheel: swipe.wheel, done });
 
   function endSwipe() {
     clearTimeout(swipeTimer);
@@ -112,19 +113,22 @@ const { ipcRenderer } = require('electron');
 
   window.addEventListener('wheel', (e) => {
     if (e.ctrlKey) return; // pinching to zoom
-    if (!swipe) swipe = { axis: null, kind: null, amount: 0, dx: 0, dy: 0, off: notch(e), target: e.composedPath()[0] };
+    if (!swipe) swipe = { axis: null, kind: null, amount: 0, dx: 0, dy: 0, off: false, wheel: notch(e), target: e.composedPath()[0] };
     clearTimeout(swipeTimer);
-    swipeTimer = setTimeout(endSwipe, SWIPE_GAP);
+    swipeTimer = setTimeout(endSwipe, swipe.wheel ? WHEEL_GAP : SWIPE_GAP);
     if (e.defaultPrevented && !swipe.off) {
       // the page handles this scrolling itself (a map, a slider): no swipe
       if (swipe.kind) { swipe.amount = 0; sendSwipe(true); }
       swipe.off = true;
     }
     if (swipe.off) return;
+    // with a mouse wheel, Shift+scroll goes sideways
+    let { deltaX: x, deltaY: y } = e;
+    if (swipe.wheel && e.shiftKey && !x) [x, y] = [y, 0];
     if (!swipe.axis) {
       // which way it goes, from its first few movements: sideways, or down (scrolling up) only
-      swipe.dx += e.deltaX;
-      swipe.dy += e.deltaY;
+      swipe.dx += x;
+      swipe.dy += y;
       if (Math.abs(swipe.dx) + Math.abs(swipe.dy) < 6) return;
       if (Math.abs(swipe.dx) > Math.abs(swipe.dy) * 1.5) swipe.axis = 'x';
       else if (swipe.dy < 0 && -swipe.dy > Math.abs(swipe.dx) * 1.5) swipe.axis = 'y';
@@ -134,7 +138,7 @@ const { ipcRenderer } = require('electron');
       swipe.kind = swipe.axis === 'y' ? 'reload' : dir < 0 ? 'back' : 'forward';
       swipe.amount = swipe.axis === 'x' ? Math.abs(swipe.dx) : -swipe.dy;
     } else {
-      swipe.amount = Math.max(0, swipe.amount + (swipe.axis === 'y' ? -e.deltaY : swipe.kind === 'back' ? -e.deltaX : e.deltaX));
+      swipe.amount = Math.max(0, swipe.amount + (swipe.axis === 'y' ? -y : swipe.kind === 'back' ? -x : x));
     }
     sendSwipe(false);
   }, { passive: true });

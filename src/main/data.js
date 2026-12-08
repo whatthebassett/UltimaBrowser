@@ -59,12 +59,39 @@ function uriMatch({ uri, match }, page) {
   return baseDomain(u.hostname) === baseDomain(page.hostname) ? 1 : 0;
 }
 
+// ---- addresses and cards ----
+const ADDRESS_FIELDS = { name: 200, organization: 200, street1: 300, street2: 300, city: 120, state: 120, postal: 30, country: 80, phone: 40, email: 200 };
+const cleanAddress = (a) => Object.fromEntries(Object.entries(ADDRESS_FIELDS).map(([k, n]) => [k, String(a?.[k] ?? '').trim().slice(0, n)]));
+// a card number passes the Luhn check (and is 12 to 19 digits long)
+function validCardNumber(n) {
+  if (!/^\d{12,19}$/.test(n)) return false;
+  let sum = 0;
+  for (let i = 0; i < n.length; i += 1) {
+    let d = Number(n[n.length - 1 - i]);
+    if (i % 2) { d *= 2; if (d > 9) d -= 9; }
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+function cardNetwork(n) {
+  if (/^4/.test(n)) return 'visa';
+  if (/^(5[1-5]|2(2[2-9]|[3-6]\d|7[01]|720))/.test(n)) return 'mastercard';
+  if (/^3[47]/.test(n)) return 'amex';
+  if (/^(6011|65|64[4-9]|622)/.test(n)) return 'discover';
+  if (/^35(2[89]|[3-8])/.test(n)) return 'jcb';
+  if (/^3(0[0-5]|[689])/.test(n)) return 'diners';
+  if (/^62/.test(n)) return 'unionpay';
+  return 'card';
+}
+
 class BrowserData {
   constructor(dir) {
     this.historyStore = new JsonStore(dir, 'history', []);
     this.bookmarkStore = new JsonStore(dir, 'bookmarks', []);
     this.passwordStore = new JsonStore(dir, 'passwords', []);
     this.passwordFolders = new JsonStore(dir, 'password-folders', []);
+    this.addressStore = new JsonStore(dir, 'addresses', []);
+    this.cardStore = new JsonStore(dir, 'cards', []);
     this.migrateLogins();
     this.migrateBookmarks();
     this.history = new Map(this.historyStore.data.map((h) => [h.url, h]));
@@ -520,10 +547,117 @@ class BrowserData {
     return out;
   }
 
+  // ---- addresses and payment cards (autofill.js), encrypted like passwords ----
+  // An address: { id, secret (its fields, encrypted), created, updated, used }. A card: { id, network, last4, expMonth,
+  // expYear, nickname, secret (its number and name, encrypted), created, updated, used }. A card's security code is
+  // never kept.
+  async listAddresses() {
+    const out = [];
+    for (const a of this.addressStore.data) {
+      let fields = {};
+      try { fields = JSON.parse(await this.decrypt(a.secret) || '{}'); } catch { /* unreadable */ }
+      out.push({ id: a.id, ...cleanAddress(fields), used: a.used || 0, updated: a.updated });
+    }
+    return out.sort((a, b) => (b.used || 0) - (a.used || 0) || (b.updated || 0) - (a.updated || 0));
+  }
+
+  async getAddress(id) { return (await this.listAddresses()).find((a) => a.id === id) || null; }
+
+  // adds an address (no id) or replaces one's fields
+  async saveAddress(item) {
+    const fields = cleanAddress(item);
+    if (!Object.values(fields).some(Boolean)) return null;
+    let a = item.id && this.addressStore.data.find((x) => x.id === item.id);
+    const now = Date.now();
+    if (!a) { a = { id: uid(), created: now }; this.addressStore.data.push(a); }
+    a.secret = await this.encrypt(JSON.stringify(fields));
+    a.updated = now;
+    this.addressStore.save();
+    return { id: a.id, ...fields };
+  }
+
+  static publicCard(c) {
+    return { id: c.id, network: c.network, last4: c.last4, expMonth: c.expMonth, expYear: c.expYear, nickname: c.nickname || '', used: c.used || 0, updated: c.updated };
+  }
+
+  listCards() {
+    return this.cardStore.data.map(BrowserData.publicCard).sort((a, b) => (b.used || 0) - (a.used || 0) || (b.updated || 0) - (a.updated || 0));
+  }
+
+  // a card with its number and name, decrypted (to fill it in, or to edit it)
+  async getCard(id) {
+    const c = this.cardStore.data.find((x) => x.id === id);
+    if (!c) return null;
+    let s = {};
+    try { s = JSON.parse(await this.decrypt(c.secret) || '{}'); } catch { /* unreadable */ }
+    return { ...BrowserData.publicCard(c), number: String(s.number || ''), name: String(s.name || '') };
+  }
+
+  // Adds a card (no id) or changes one; a number left out keeps the one saved. A new card whose number is already
+  // saved updates that one instead.
+  async saveCard(item) {
+    const number = item.number !== undefined ? String(item.number).replace(/\D/g, '').slice(0, 19) : undefined;
+    if (number !== undefined && !validCardNumber(number)) return null;
+    let c = item.id && this.cardStore.data.find((x) => x.id === item.id);
+    if (!c && number) for (const x of this.cardStore.data) if (x.last4 === number.slice(-4) && (await this.getCard(x.id))?.number === number) { c = x; break; }
+    const now = Date.now();
+    if (!c) {
+      if (!number) return null;
+      c = { id: uid(), created: now };
+      this.cardStore.data.push(c);
+    }
+    const old = c.secret ? await this.getCard(c.id) : { number: '', name: '' };
+    const num = number || old.number;
+    const name = item.name !== undefined ? String(item.name).trim().slice(0, 200) : old.name;
+    c.secret = await this.encrypt(JSON.stringify({ number: num, name }));
+    c.last4 = num.slice(-4);
+    c.network = cardNetwork(num);
+    if (item.expMonth !== undefined) c.expMonth = Math.min(12, Math.max(0, Number(item.expMonth) || 0)) || null;
+    if (item.expYear !== undefined) { const y = Number(item.expYear) || 0; c.expYear = y ? (y < 100 ? 2000 + y : y) : null; }
+    if (item.nickname !== undefined) c.nickname = String(item.nickname).trim().slice(0, 60);
+    c.updated = now;
+    this.cardStore.save();
+    return BrowserData.publicCard(c);
+  }
+
+  // Cards and addresses from an import (pmimport.js): a card already saved (the same number) and an address already
+  // saved (the same street and postcode or city) aren't added twice.
+  async mergeAutofill({ cards = [], addresses = [] } = {}) {
+    let addedCards = 0;
+    let addedAddresses = 0;
+    const known = new Set();
+    for (const c of this.cardStore.data) known.add((await this.getCard(c.id))?.number);
+    for (const c of cards) {
+      const number = String(c.number || '').replace(/\D/g, '');
+      if (!validCardNumber(number) || known.has(number)) continue;
+      if (await this.saveCard({ number, name: c.name || '', expMonth: c.expMonth || null, expYear: c.expYear || null })) { known.add(number); addedCards += 1; }
+    }
+    const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+    const saved = await this.listAddresses();
+    for (const a of addresses) {
+      if (saved.some((k) => same(k.street1, a.street1) && (same(k.postal, a.postal) || same(k.city, a.city)))) continue;
+      const s = await this.saveAddress(a);
+      if (s) { saved.push(s); addedAddresses += 1; }
+    }
+    return { cards: addedCards, addresses: addedAddresses };
+  }
+
+  markAutofillUsed(kind, id) {
+    const store = kind === 'card' ? this.cardStore : this.addressStore;
+    const x = store.data.find((i) => i.id === id);
+    if (x) { x.used = Date.now(); store.save(3000); }
+  }
+
+  deleteAutofill(kind, id) {
+    const store = kind === 'card' ? this.cardStore : this.addressStore;
+    store.data = store.data.filter((x) => x.id !== id);
+    store.save();
+  }
+
   flush() {
     this.historyStore.data = [...this.history.values()];
-    for (const s of [this.historyStore, this.bookmarkStore, this.passwordStore, this.passwordFolders]) if (s.timer) s.flush();
+    for (const s of [this.historyStore, this.bookmarkStore, this.passwordStore, this.passwordFolders, this.addressStore, this.cardStore]) if (s.timer) s.flush();
   }
 }
 
-module.exports = { BrowserData, hostOf };
+module.exports = { BrowserData, hostOf, validCardNumber, cardNetwork };

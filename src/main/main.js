@@ -8,12 +8,14 @@ const {
 const { JsonStore } = require('./store');
 const { BrowserData, hostOf } = require('./data');
 const importer = require('./importer');
+const pmimport = require('./pmimport');
 const { browserIcons } = require('./browsericons');
 const { ExtensionManager, ADDED_HOSTS } = require('./extensions');
 const defaultBrowser = require('./defaultbrowser');
 const taskManager = require('./taskmanager');
 const tearoff = require('./tearoff');
 const { initPasswords } = require('./passwords');
+const { initAutofill } = require('./autofill');
 const { initUpdater } = require('./updater');
 const {
   takeScreenshot, isArticle, readArticle, translatePage, showOriginal, pageLanguage, translationOf, forgetTranslation,
@@ -136,6 +138,7 @@ const DEFAULT_SETTINGS = {
   crashReports: false, // send crash reports (crashreports.js); off unless you turn it on
   blockingOff: {}, // host → true: sites where ads and trackers aren't blocked (with their subdomains)
   glanceTrigger: 'any', // what opens a link in a glance (a preview over the page): any, alt, shift, hold or off
+  trackpadGestures: 'trackpad', // swipes (renderer/swipe.js): off, trackpad (a touchpad only) or full (a mouse wheel too)
   // productivity: automatic tab groups (renderer/autogroup.js)
   autoGroup: true,
   autoGroupMin: 2, // tabs of one app or site in a space before they're grouped
@@ -161,6 +164,9 @@ const DEFAULT_SETTINGS = {
   passwordFieldMenu: true, // the menu of saved logins at login fields
   passwordsNeverSave: [], // sites (base domains) never offered
   passwordGenerator: {}, // the generator's last choices (renderer/pwgen.js)
+  // addresses and payment cards (autofill.js, renderer/autofill.js): offered at their fields, and offered for saving
+  autofillAddresses: true,
+  autofillCards: true,
   window:{ width: 1440, height: 900, maximized: false },
 };
 
@@ -2212,6 +2218,8 @@ function setupSession(ses) {
   ses.registerPreloadScript({ type: 'frame', id: 'ultima-caret', filePath: path.join(__dirname, '..', 'caret-preload.js') });
   // saved logins at login fields, and "Save password?" after signing in (password-preload.js, passwords.js)
   ses.registerPreloadScript({ type: 'frame', id: 'ultima-passwords', filePath: path.join(__dirname, '..', 'password-preload.js') });
+  // saved addresses and cards at their fields, and "Save card?" after a checkout (autofill-preload.js, autofill.js)
+  ses.registerPreloadScript({ type: 'frame', id: 'ultima-autofill', filePath: path.join(__dirname, '..', 'autofill-preload.js') });
   applyGpcPreload(ses);
   // Chrome's client hints (clienthints.js), Global Privacy Control, and no cookies sent to other sites than the page's
   // while third-party cookies are blocked
@@ -2381,7 +2389,65 @@ function setupSession(ses) {
     };
     report('progressing');
     item.on('updated', (_ev, state) => report(state === 'interrupted' ? 'interrupted' : item.isPaused() ? 'paused' : 'progressing'));
-    item.once('done', (_ev, state) => report(state));
+    item.once('done', (_ev, state) => { report(state); if (state === 'completed' && !priv) exportDownloaded(item.getSavePath(), from); });
+  });
+}
+
+// ---- importing from password managers (pmimport.js reads their exports) ----
+// You sign in to your password manager in a tab and export from it; while Ultima's guide waits (Import page), the
+// export is picked up as it downloads. Or you choose the file. What's in it stays here (main) until you import it: the
+// window sees only what kind of export it is and how many logins, cards and addresses it holds.
+const pmFound = new Map(); // token → { result, file, at }
+let pmWatch = null; // { until, win } while the guide waits for an export
+let pmSeq = 0;
+function pmPreview(result, file) {
+  pmSeq += 1;
+  const token = pmSeq;
+  pmFound.set(token, { result, file, at: Date.now() });
+  setTimeout(() => pmFound.delete(token), 30 * 60000);
+  return { token, format: result.format, file: path.basename(file), counts: { logins: result.logins.length, cards: result.cards.length, addresses: result.addresses.length } };
+}
+function readExport(file) {
+  const result = pmimport.parseExport(fs.readFileSync(file), path.basename(file));
+  if (!result.logins.length && !result.cards.length && !result.addresses.length) throw new Error('Ultima found no logins, cards or addresses in this file.');
+  return result;
+}
+function exportDownloaded(file, from) {
+  if (!pmWatch || Date.now() > pmWatch.until || !file || !/\.(csv|json|zip|1pux)$/i.test(file)) return;
+  const w = pmWatch.win;
+  try {
+    const preview = pmPreview(readExport(file), file);
+    pmWatch = null;
+    sendTo(w || from, 'pm-export-found', preview);
+  } catch (err) {
+    // an export Ultima can't use (encrypted, say): said only for files that look like one
+    if (/export|vault|password|bitwarden|lastpass|dashlane|proton|keeper|nordpass|1password|enpass|roboform|keepass/i.test(path.basename(file))) sendTo(w || from, 'pm-export-found', { error: err.message, file: path.basename(file) });
+  }
+}
+function initPasswordManagerImport({ handleFrom, parentOf }) {
+  handleFrom('pm:watch', (e, on) => {
+    pmWatch = on ? { until: Date.now() + 20 * 60000, win: windowOf(e.sender) } : null;
+    return true;
+  });
+  handleFrom('pm:choose-file', async (e) => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(parentOf(e), {
+      title: 'Import from a password manager', properties: ['openFile'],
+      filters: [{ name: 'Password manager exports', extensions: ['csv', 'json', 'zip', '1pux'] }, { name: 'All files', extensions: ['*'] }],
+    });
+    if (canceled || !filePaths[0]) return null;
+    try { return pmPreview(readExport(filePaths[0]), filePaths[0]); } catch (err) { return { error: err.message, file: path.basename(filePaths[0]) }; }
+  });
+  handleFrom('pm:import', async (_e, { token, logins = true, cards = true, addresses = true, trash = false } = {}) => {
+    const found = pmFound.get(token);
+    if (!found) throw new Error('Choose the export again: Ultima no longer has it.');
+    pmFound.delete(token);
+    const { result, file } = found;
+    const out = { logins: 0, cards: 0, addresses: 0, trashed: false };
+    if (logins) out.logins = await data.mergePasswords(result.logins, `${result.format} export`);
+    if (cards || addresses) Object.assign(out, await data.mergeAutofill({ cards: cards ? result.cards : [], addresses: addresses ? result.addresses : [] }));
+    // the export is plain text: to the Recycle Bin (or Trash) when asked
+    if (trash) { try { await shell.trashItem(file); out.trashed = true; } catch { /* left where it is */ } }
+    return out;
   });
 }
 
@@ -2972,6 +3038,7 @@ function registerIpc() {
   // for handlers that act on the window asking (its dialogs, its tabs, its saved state)
   const handleFrom = (channel, fn) => ipcMain.handle(channel, (e, ...args) => fn(e, ...args));
   const parentOf = (e) => BrowserWindow.fromWebContents(e.sender) || undefined;
+  initPasswordManagerImport({ handleFrom, parentOf }); // importing from password managers (above)
 
   // What a window starts with: the shared sidebar and, for a window that was open last time, its own tabs.
   // A private window gets neither.
@@ -3757,6 +3824,7 @@ app.whenReady().then(() => {
   data = new BrowserData(dir);
   data.onBookmarksChanged = () => broadcast('bookmarks-changed');
   passwords = initPasswords({ data, settings, windowOf, sendTo, broadcast });
+  initAutofill({ data, settings, windowOf, sendTo, isPrivate });
   extensions = new ExtensionManager(dir);
   updater = initUpdater({ app, net, broadcast });
   extLogFile = path.join(dir, 'logs', 'extensions.log');

@@ -425,7 +425,7 @@ function animateTabClose(ids) {
   if (!rows.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
   if (sidebarHidden() && !sidebarPeeking()) return null; // nothing to see
   const keyOf = (el) => (el.dataset.tab ? `t${el.dataset.tab}` : el.dataset.folderHead ? `f${el.dataset.folderHead}` : el);
-  const movers = () => $$('#sidebar [data-tab], #sidebar [data-folder-head], #btn-newtab, #space-head, #sidebar .zone-sep');
+  const movers = () => $$('#sidebar [data-tab], #sidebar [data-folder-head], #btn-newtab, #btn-clear-tabs, #space-head, #sidebar .zone-sep');
   const before = new Map(movers().map((el) => [keyOf(el), el.getBoundingClientRect()]));
   const ghosts = rows.map((row) => {
     const r = row.getBoundingClientRect();
@@ -504,6 +504,46 @@ function sendHome(tab) {
   tab.url = tab.homeUrl;
   tab.title = tab.homeTitle || hostname(tab.homeUrl) || tab.homeUrl;
   tab.favicon = tab.homeFavicon || '';
+}
+
+// The regular tabs Clear would close: all but the one you're on (and the rest of its split view, which is on screen too).
+function clearableTabs() {
+  const on = activeTab();
+  const keep = on?.splitId ? splitTabs(on.splitId) : [on];
+  return spaceTabs().filter((t) => t.zone === 'normal' && !keep.includes(t));
+}
+
+// Clear (beside New Tab): closes the orbit's regular tabs, with their folders and split views, except the tab you're on.
+// Pinned tabs and Essentials stay. It never closes the window, and Undo brings them all back where they were.
+function clearTabs() {
+  const tabs = clearableTabs();
+  if (!tabs.length) return;
+  const spaceId = B.activeSpaceId;
+  const folders = B.folders.filter((f) => tabs.some((t) => t.folderId === f.id)).map((f) => ({ ...f }));
+  const splits = B.splits.filter((s) => tabs.some((t) => t.splitId === s.id)).map((s) => ({ ...s, sizes: [...s.sizes] }));
+  const saved = tabs.map((t) => ({ url: t.url, title: t.title, name: t.name, favicon: t.favicon, private: t.private, folderId: t.folderId, splitId: t.splitId, index: B.tabs.indexOf(t) }))
+    .sort((a, b) => a.index - b.index); // (put back in this order, each lands at its old place)
+  const slide = animateTabClose(tabs.map((t) => t.id));
+  const remembered = []; // (in Reopen closed tab, until Undo)
+  for (const t of tabs) {
+    if (!t.private || B.private) remembered.push({ url: t.url, title: t.title, name: t.name, favicon: t.favicon, zone: 'normal', index: B.tabs.indexOf(t), spaceId: t.spaceId, folderId: t.folderId });
+    dropWebview(t);
+  }
+  B.closed.push(...remembered);
+  B.closed.splice(0, Math.max(0, B.closed.length - 25));
+  B.tabs = B.tabs.filter((t) => !tabs.includes(t));
+  renderTabs();
+  slide?.();
+  saveSession();
+  toast(`Closed ${tabs.length} tab${tabs.length === 1 ? '' : 's'}`, { label: 'Undo', run: () => {
+    if (!spaceById(spaceId)) return;
+    for (const f of folders) if (!folderById(f.id)) B.folders.push(f);
+    for (const s of splits) if (!splitById(s.id)) B.splits.push(s);
+    withFoldersHeld(() => withSplitsHeld(() => saved.forEach((s) => createTab({ ...s, index: Math.min(s.index, B.tabs.length), spaceId, activate: false, lazy: true }))));
+    B.closed = B.closed.filter((c) => !remembered.includes(c)); // (they're open again)
+    renderTabs();
+    saveSession();
+  } });
 }
 
 function reopenClosedTab() {
@@ -691,6 +731,7 @@ function renderTabs() {
   layoutEssentials();
   $('#pinned-list').innerHTML = tabListHtml(visible.filter((t) => t.zone === 'pinned'));
   $('#tabs').innerHTML = tabListHtml(visible.filter((t) => t.zone === 'normal'));
+  $('#btn-clear-tabs').classList.toggle('none', !clearableTabs().length); // (nothing to clear)
   sizeStripFolders();
   document.title = `${tabLabel(activeTab()) || 'Ultima'} — Ultima Browser`;
   restoreTabRename();

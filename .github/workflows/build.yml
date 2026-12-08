@@ -1,15 +1,12 @@
-# Builds Ultima for Windows and macOS on GitHub's machines (a Mac app can only be built on macOS).
+# Builds Ultima for Windows on GitHub's machines. The Mac version is built locally on a Mac (npm run dist:mac).
 #   Run it from Actions → Build → Run workflow, or push a version tag (v0.1.0) to also publish a GitHub Release.
 #   Windows: the cinematic installer (installer/build.js) → "Ultima Browser Setup <version>.exe"
-#   macOS:   Apple Silicon disk image and zip → "Ultima Browser-<version>-arm64.dmg"
 # Installed copies update themselves from the latest published release (src/main/updater.js): Windows from the setup
-# program, macOS from the zip. The repository has to be public for them to see it.
+# program, macOS from the zip, which is added to the release by hand. The repository has to be public for them to see it.
 # Netflix and other Widevine sites need each build VMP-signed with castLabs EVS: add the repository secrets
 # EVS_ACCOUNT_NAME and EVS_PASSWD (Settings → Secrets and variables → Actions). Each build's signature is then
-# checked (verify-pkg). Without the secrets the builds still finish, with a warning, carrying only castLabs'
+# checked (verify-pkg). Without the secrets the build still finishes, with a warning, carrying only castLabs'
 # development signature (protected video plays only on test servers), and a version tag won't publish a release.
-# The Mac app is ad-hoc signed, not with an Apple Developer ID: on first launch macOS asks people to allow it in
-# System Settings → Privacy & Security → Open Anyway.
 name: Build
 
 on:
@@ -53,40 +50,9 @@ jobs:
           path: dist/Ultima Browser Setup *.exe
           if-no-files-found: error
 
-  mac:
-    runs-on: macos-latest # Apple Silicon
-    steps:
-      - uses: actions/checkout@v4
-      - run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: python3 -m pip install --upgrade castlabs-evs
-      - run: npm ci
-      # castLabs' Electron (package.json's postinstall does this too; npm may skip install scripts)
-      - run: node node_modules/electron/install.js
-      - run: npm run dist:mac
-        env:
-          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
-          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
-      - name: Check the Widevine (VMP) signature
-        if: env.ULTIMA_SKIP_VMP != '1'
-        run: python3 -m castlabs_evs.vmp verify-pkg dist/mac-arm64
-      - name: Warn that this build can't play DRM
-        if: env.ULTIMA_SKIP_VMP == '1'
-        run: echo "::warning::No EVS secrets, so this build has only castLabs' development VMP signature. Netflix and other DRM sites won't play in it."
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ultima-mac
-          path: |
-            dist/*.dmg
-            dist/*.zip
-          if-no-files-found: error
-
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, mac]
+    needs: [windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -95,7 +61,7 @@ jobs:
       - name: Require VMP-signed builds
         if: env.ULTIMA_SKIP_VMP == '1'
         run: |
-          echo "::error::Add the EVS_ACCOUNT_NAME and EVS_PASSWD secrets: without them the builds can't play Netflix or other DRM, so they aren't published."
+          echo "::error::Add the EVS_ACCOUNT_NAME and EVS_PASSWD secrets: without them the build can't play Netflix or other DRM, so they aren't published."
           exit 1
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }

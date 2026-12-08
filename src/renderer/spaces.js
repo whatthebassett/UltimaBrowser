@@ -333,13 +333,17 @@ function initSpaceUi() {
     moveTabToSpace(tabById(B.dragId), chip.dataset.space);
   });
 
-  // two-finger horizontal swipe on the sidebar switches spaces
+  // two-finger horizontal swipe on the sidebar switches spaces (with Full control, Shift+scroll with a mouse too: swipe.js)
   let swipe = 0;
   let lockedUntil = 0;
   $('#sidebar').addEventListener('wheel', (e) => {
     if (tabsAcross()) return; // (across the top, sideways scrolls the tabs)
-    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Date.now() < lockedUntil) return;
-    swipe += e.deltaX;
+    const wheel = wheelNotch(e);
+    if (!swipeAllowed(wheel)) return;
+    let { deltaX: x, deltaY: y } = e;
+    if (wheel && e.shiftKey && !x) [x, y] = [y, 0];
+    if (Math.abs(x) <= Math.abs(y) || Date.now() < lockedUntil) return;
+    swipe += x;
     if (Math.abs(swipe) > 90) {
       cycleSpace(swipe > 0 ? 1 : -1);
       swipe = 0;

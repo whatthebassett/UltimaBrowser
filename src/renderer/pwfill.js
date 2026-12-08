@@ -13,7 +13,9 @@ function initPasswordFill() {
   window.ultima.on('pw-field', onLoginField);
   window.ultima.on('pw-field-blur', ({ webContentsId }) => {
     // the click that picks a login takes the focus from the page first: give it a moment
-    if (PWF.menu?.page.webContentsId === webContentsId) setTimeout(() => { if (PWF.menu && !PWF.menu.pressing) closeLoginMenu(); }, 160);
+    // (only the menu that was open: the next field's own may have opened meanwhile)
+    const m = PWF.menu;
+    if (m?.page.webContentsId === webContentsId) setTimeout(() => { if (PWF.menu === m && !m.pressing) closeLoginMenu(); }, 160);
   });
   window.ultima.on('pw-field-typed', ({ webContentsId, typed }) => {
     if (PWF.menu?.page.webContentsId === webContentsId) { PWF.menu.typed = typed; drawLoginMenu(); }
@@ -41,9 +43,11 @@ function onLoginField(d) {
   if (!wv || !wv.getClientRects().length || wv.closest('[hidden]')) return;
   closeLoginMenu();
   const tab = B.tabs.find((t) => ready(t) && t.webview === wv);
-  const el = h('<div class="pwf-menu" role="listbox" aria-label="Saved logins"></div>');
+  const af = d.source === 'af'; // saved addresses or cards (autofill.js), in the same menu
+  const el = h(`<div class="pwf-menu" role="listbox" aria-label="${af ? (d.kind === 'card' ? 'Saved cards' : 'Saved addresses') : 'Saved logins'}"></div>`);
   PWF.menu = {
-    el, wv, page: { webContentsId: d.webContentsId, frame: d.frame }, kind: d.kind, site: d.site, logins: d.logins, rect: d.rect,
+    el, wv, page: { webContentsId: d.webContentsId, frame: d.frame }, kind: d.kind, site: d.site, logins: d.logins || [], rect: d.rect,
+    af, entries: d.entries || [],
     typed: d.typed || '', items: [], favicon: tab?.favicon || '', tabHost: tab ? hostname(tab.url) : '',
     // the password step of a two-step sign-in: the login picked on the step before is ready for Enter
     sel: d.picked ? 0 : -1,
@@ -72,9 +76,32 @@ function loginIcon(m, site) {
   return favHtml(same ? m.favicon : '', `https://${site}`, site);
 }
 
+// a saved address or card, as a row of the menu
+function autofillItems(m) {
+  const fill = '<span class="pwf-go">Fill<kbd>↵</kbd></span>';
+  return m.entries.map((x) => ({
+    act: 'af', id: x.id,
+    html: `<span class="pwf-ic">${m.kind === 'card' ? cardBadge(x.network) : icon('mapPin', 16)}</span><span class="pwf-text"><b>${esc(x.title || '')}</b><span>${esc(x.sub || '')}</span></span>${fill}`,
+  }));
+}
+
 function drawLoginMenu() {
   const m = PWF.menu;
   if (!m) return;
+  if (m.af) {
+    m.items = autofillItems(m);
+    if (!m.items.length) { closeLoginMenu(); return; }
+    m.sel = Math.min(m.sel, m.items.length - 1);
+    const n = m.items.length;
+    m.el.innerHTML = `<div class="pwf-head"><span class="pwf-brand">${icon(m.kind === 'card' ? 'card' : 'mapPin', 13)}${m.kind === 'card' ? (n === 1 ? 'Saved card' : 'Saved cards') : (n === 1 ? 'Saved address' : 'Saved addresses')}</span><span class="pwf-site">${esc(m.site)}</span></div>
+      <div class="pwf-list">${m.items.map((it, i) => `<div class="pwf-item ${i === m.sel ? 'sel' : ''}" data-i="${i}" role="option" aria-selected="${i === m.sel}">${it.html}</div>`).join('')}</div>
+      <div class="pwf-foot"><span class="pwf-keys"><kbd>↑</kbd><kbd>↓</kbd>choose<kbd>↵</kbd>fill<kbd>esc</kbd>close</span><span class="pwf-manage ${m.sel === m.items.length ? 'sel' : ''}" data-i="${m.items.length}">Manage</span></div>`;
+    m.items.push({ act: 'manage' });
+    placeLoginMenu();
+    scrollLoginItem();
+    tellLoginMenu();
+    return;
+  }
   const typed = m.typed.toLowerCase();
   // a username being typed narrows the list to the logins it starts (and shows how much of each is typed)
   const logins = m.kind === 'username' && typed ? m.logins.filter((l) => l.username.toLowerCase().startsWith(typed)) : m.logins;
@@ -123,7 +150,7 @@ function placeLoginMenu() {
 // the page passes on the arrow keys and Enter only while there's a menu, and Enter only once something is picked
 function tellLoginMenu() {
   const m = PWF.menu;
-  if (m) window.ultima.setLoginMenu({ ...m.page, open: true, selected: m.sel >= 0 });
+  if (m) window.ultima[m.af ? 'setAutofillMenu' : 'setLoginMenu']({ ...m.page, open: true, selected: m.sel >= 0 });
 }
 
 function scrollLoginItem() {
@@ -159,7 +186,12 @@ async function chooseLoginItem(i) {
   if (!it) return;
   const { page, wv, suggestion, rect } = m;
   closeLoginMenu();
-  if (it.act === 'manage') { runCommand('open-passwords'); return; }
+  if (it.act === 'manage') { if (m.af) openInternal('settings#autofill'); else runCommand('open-passwords'); return; }
+  if (it.act === 'af') {
+    wv.focus();
+    if (!await window.ultima.fillAutofillField({ ...page, kind: m.kind, id: it.id })) toast(m.kind === 'card' ? 'Couldn’t fill this card here' : 'Couldn’t fill this address here');
+    return;
+  }
   if (it.act === 'generator') {
     const r = wv.getBoundingClientRect();
     openGenerator(page, { x: r.left + rect.x, y: r.top + rect.y + rect.height + 4 }, { field: true });
@@ -184,7 +216,7 @@ function closeLoginMenu() {
   m.el.classList.add('out');
   m.el.style.pointerEvents = 'none';
   setTimeout(() => m.el.remove(), 110);
-  window.ultima.setLoginMenu({ ...m.page, open: false, selected: false }).catch(() => {});
+  window.ultima[m.af ? 'setAutofillMenu' : 'setLoginMenu']({ ...m.page, open: false, selected: false }).catch(() => {});
 }
 
 // ---------- the generator ----------

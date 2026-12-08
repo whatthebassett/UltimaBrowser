@@ -31,7 +31,7 @@
       <div id="space-head" class="space-head"></div>
       <div id="pinned-list" class="pinned-list" data-drop-label="Drop here to pin to this orbit"></div>
       <div class="zone-sep"></div>
-      <button id="btn-newtab" class="newtab-row"><span class="nt-icon"></span><span class="label">New Tab</span><span class="kbds" data-kbd="new-tab"></span></button>
+      <div class="newtab-bar"><button id="btn-newtab" class="newtab-row" data-label="New tab" data-title-cmd="new-tab"><span class="nt-icon"></span><span class="label">New Tab</span></button><button id="btn-clear-tabs" class="clear-tabs" title="Close the other tabs below"><span class="ct-icon"></span>Clear</button></div>
       <div id="tabs" class="tabs"></div>
       <div id="mp-dock-hint" class="mp-dock-hint" hidden>Drop to keep it here</div>
       <section id="mp-dock" class="mp mp-docked" aria-label="Mini player" hidden></section><!-- the mini player, docked (miniplayer.js) -->
@@ -40,7 +40,7 @@
         <button class="icon-btn" id="btn-palette" data-cmd="palette" data-label="Control Palette"></button>
         <button class="icon-btn" id="btn-bookmarks" data-cmd="open-bookmarks" data-label="Waypoints"></button>
         <button class="icon-btn" id="btn-history" data-cmd="open-history" data-label="History"></button>
-        <button class="icon-btn" id="btn-downloads" data-cmd="open-downloads" data-label="Downloads"><span class="dl-badge" hidden></span></button>
+        <button class="icon-btn" id="btn-downloads" data-cmd="open-downloads" data-label="Downloads"><svg class="dl-ring" viewBox="0 0 30 30" aria-hidden="true" hidden><path class="dl-track" d="M2 16A13 13 0 0 1 28 16"/><path class="dl-arc" d="M2 16A13 13 0 0 1 28 16" pathLength="100"/></svg></button>
         <button class="icon-btn" id="btn-import" data-cmd="open-import" data-label="Import browser data"></button>
         <button class="icon-btn" id="btn-settings" data-cmd="open-settings" data-label="Settings"></button>
         <button class="icon-btn" id="btn-collapse" data-cmd="toggle-sidebar" data-label="Toggle sidebar"></button>
@@ -136,6 +136,8 @@
   <script src="waypointpop.js"></script>
   <script src="pwgen.js"></script>
   <script src="pwfill.js"></script>
+  <script src="autofill.js"></script>
+  <script src="pmimport.js"></script>
   <script src="vault.js"></script>
   <script src="patchnotes.js"></script>
   <script src="settings.js"></script>

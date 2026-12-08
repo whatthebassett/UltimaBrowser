@@ -187,7 +187,10 @@ async function pageImport(root) {
     <div class="toolbar"><span style="flex:1;color:var(--text-3)" id="imp-status">Looking for browsers…</span>
     <button class="btn primary" id="imp-all" disabled>${icon('import')} Import everything</button></div>
     <div class="grid" id="imp-grid"></div>
-    <h3>Passwords</h3>
+    <h3>Password managers</h3>
+    <p class="result" style="margin:-4px 0 10px">Bring your logins, payment cards and addresses from your password manager.</p>
+    ${managerImportHtml()}
+    <h3>Passwords saved in browsers</h3>
     <div class="card"><div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
       <div style="flex:1;min-width:280px"><b>Import saved passwords from a CSV export</b>
       <ol class="steps">
@@ -205,6 +208,7 @@ async function pageImport(root) {
       <div class="result">Works with any browser that can “Export bookmarks to HTML”.</div></div>
       <span class="result" id="imp-html-res"></span><button class="btn" id="imp-html">${icon('bookmark')} Choose HTML file…</button></div>
   </div>`;
+  mountManagerImport(root); // pmimport.js
 
   $('#imp-csv').onclick = async () => {
     const res = $('#imp-csv-res');

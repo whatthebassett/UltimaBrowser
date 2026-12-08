@@ -143,6 +143,7 @@ function matchesKey(e, id) {
 // Re-labels every tooltip and key hint in the static UI with the current bindings.
 function refreshKeyHints() {
   $$('[data-cmd]').forEach((el) => { el.title = withKey(el.dataset.label, el.dataset.cmd); });
+  $$('[data-title-cmd]').forEach((el) => { el.title = withKey(el.dataset.label, el.dataset.titleCmd); }); // (clicks handled elsewhere)
   $$('[data-kbd]').forEach((el) => {
     const combo = keysFor(el.dataset.kbd)[0];
     el.innerHTML = combo ? kbdHtml(combo) : '';

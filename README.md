@@ -21,24 +21,32 @@ Windows 10 and 11 &nbsp;·&nbsp; macOS on Apple Silicon &nbsp;·&nbsp; Free
 
 <br>
 
-## What's new in 0.6.3
+## What's new in 0.6.4
 
-Ultima moves up to Chromium 156, and Google asks less often whether you're human. If you're already on Ultima, it updates itself next time you close it, or now from Settings → About.
+Ultima now fills in your addresses and payment cards, and brings everything over from your password manager. If you're already on Ultima, it updates itself next time you close it, or now from Settings → About.
 
-### Chromium 156
+### Addresses and cards
 
-Four Chromium versions newer, from 152 to 156, with all of their security fixes.
+Ultima saves your addresses and cards and offers them at checkout, in the same menu as your logins.
 
-- Pages can show JPEG XL, a newer image format that looks sharp at small file sizes.
-- Sites can stream immersive 3D sound in the open IAMF format.
-- Pop-up menus on sites no longer close when you scroll by touch or right-click.
-- A page that hits a network hiccup can try loading its missing parts again.
-- Data that sites save in your browser uses a new, more reliable engine.
-- SVG images and XML are now read by memory-safe code.
+- After you pay, Ultima offers to save the card or address you typed.
+- Cards are encrypted on your computer. The security code is never saved.
+- Manage them in Settings → Addresses and cards.
+
+### Import from password managers
+
+Bring your logins, cards and addresses from Bitwarden, 1Password, LastPass, Dashlane, Proton Pass and more.
+
+### Also improved
+
+- A Clear button beside New Tab closes the tabs below it, except the one you're on.
+- Turn trackpad gestures off, keep them to a trackpad, or use them with a mouse wheel too.
+- A half ring over the Downloads button fills as your downloads come in.
+- The Edit sidebar panel opens in the bottom left corner, beside the sidebar.
 
 ### Fixed
 
-- Ultima tells sites which browser it is the way Chrome does, so Google shows fewer robot checks.
+- Ultima now runs on Chromium 156.0.8078.109, with its latest security fixes.
 
 [Every release](https://github.com/whatthebassett/UltimaBrowser/releases)
 
@@ -120,7 +128,7 @@ What's still to come, roughly in order.
 
 **Passwords and forms**
 - [x] Fill logins inside embedded sign-in forms.
-- [ ] Save and fill addresses and payment cards.
+- [x] Save and fill addresses and payment cards.
 
 **Extensions**
 - [ ] Userscript managers like Tampermonkey.

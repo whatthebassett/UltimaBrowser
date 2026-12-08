@@ -1,4 +1,4 @@
-// Arranging the sidebar's buttons. A sheet slides up from the bottom of the window with every button not in use, and
+// Arranging the sidebar's buttons. A card slides up in the bottom left corner, beside the sidebar, with every button not in use, and
 // a divider and a blank space; they're dragged straight onto the sidebar, into the grid at its top (beside the logo) or its bottom, and
 // the buttons there slide aside to open a gap where one will land. Buttons already in the sidebar drag to a new place,
 // or back onto the sheet to take them off. With horizontal tabs, the same goes for the toolbar.
@@ -15,7 +15,6 @@ function openSidebarEditor() {
   closeWidget();
   const across = tabsAcross();
   const sheet = h(`<div class="sbx-sheet" role="dialog" aria-label="Edit ${across ? 'toolbar' : 'sidebar'}">
-    <div class="sbx-grip" aria-hidden="true"></div>
     <div class="sbx-head">
       <div><div class="sbx-title">Edit ${across ? 'toolbar' : 'sidebar'}</div>
         <div class="sbx-sub">${across ? 'Drag buttons onto the toolbar.' : 'Drag buttons onto the top or bottom of the sidebar.'} Drag them back here to remove them.</div></div>
@@ -62,12 +61,12 @@ function closeSidebarEditor() {
   if (sidebarHidden()) sidebarLeave(400);
 }
 
-// Along the bottom of the page, beside the sidebar (so the sidebar stays in view to drop onto).
+// In the bottom left corner of the page, beside the sidebar (so the sidebar stays in view to drop onto).
 function placeSidebarSheet() {
   if (!SBX.sheet) return;
   const r = $('#content').getBoundingClientRect();
   SBX.sheet.style.left = `${Math.round(r.left + 12)}px`;
-  SBX.sheet.style.right = `${Math.round(innerWidth - r.right + 12)}px`;
+  SBX.sheet.style.width = `${Math.round(Math.max(240, Math.min(540, r.width - 24)))}px`;
 }
 
 // The divider and the blank space (always), then every button that isn't in the sidebar. A click adds one to the bottom.
