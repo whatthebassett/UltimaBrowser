@@ -44,8 +44,12 @@ function titleBarOverlay(height = 40) {
   if (OWN_CAPTION_ICONS) return { color: CLEAR, symbolColor: CLEAR, height };
   return { color: GLASS ? CLEAR : '#111114', symbolColor: '#e6e6ee', height };
 }
+// Ultima's own windows have no top bar: the window's buttons (not on a Mac, which keeps its own on the left) are
+// Ultima's, in the strip that slides down from the top edge (renderer/topbar.js, wincontrols.js). Windows' own can't
+// hide: they always hold the top right corner, over the page.
+const MAIN_OVERLAY = process.platform === 'darwin' ? titleBarOverlay() : false;
 function reportWindowState(win) {
-  if (!OWN_CAPTION_ICONS) return;
+  if (process.platform === 'darwin') return;
   const send = () => {
     if (win.isDestroyed()) return;
     win.webContents.send('window-state', { maximized: win.isMaximized(), focused: win.isFocused(), fullScreen: win.isFullScreen() });
@@ -243,12 +247,14 @@ function shortcutFor(input, wc) {
 
 // Pages open in a glance (glance.js): Esc there closes the glance, as it does in the UI
 const glancePages = new Set(); // webContents ids
+// Web pages kept in the side page (rightbar.js): not tabs, so extensions and screen sharing leave them out
+const sidePages = new Set(); // webContents ids
 // each page's favicon, for the task manager's window (which has no tabs of its own to ask)
 const pageFavicons = new Map(); // webContents id → favicon URL
 
 function hookShortcuts(wc) {
   const id = wc.id;
-  wc.once('destroyed', () => { typingIn.delete(id); glancePages.delete(id); });
+  wc.once('destroyed', () => { typingIn.delete(id); glancePages.delete(id); sidePages.delete(id); });
   wc.on('before-input-event', (event, input) => {
     if (glancePages.has(id) && input.type === 'keyDown' && input.key === 'Escape' && !input.shift && !input.control && !input.alt && !input.meta) {
       event.preventDefault();
@@ -404,6 +410,11 @@ function pageContextMenu(wc, p) {
         item(translationOf(wc) ? 'Show original' : `Translate to ${languageName(translateTarget())}`, () => send('command', 'translate'), { icon: 'translate', shortcut: 'translate' }),
         item('Take screenshot…', () => send('command', 'screenshot'), { icon: 'camera', shortcut: 'screenshot' }),
         item('Print…', () => send('command', 'print'), { icon: 'print', shortcut: 'print' }),
+        sep,
+        // the page's own tab: the window knows whether it's pinned or an Essential already, so it words these and
+        // acts on them itself (onPageMenu in app.js)
+        { id: 'tab:pin', label: 'Pin tab', icon: 'pin', shortcut: 'pin-tab' },
+        { id: 'tab:essential', label: 'Add to Essentials', icon: 'essential', shortcut: 'essential-tab' },
       ]),
       sep,
     );
@@ -468,7 +479,7 @@ async function pickScreenShare(wc, origin) {
     sendTo(w, 'share-thumbs', Object.fromEntries(full.map((x) => [x.id, { thumb: jpeg(x.thumbnail), icon: jpeg(x.appIcon) }])));
   }, () => {});
   const tabs = webContents.getAllWebContents()
-    .filter((t) => !t.isDestroyed() && t.getType() === 'webview' && windowOf(t) === w && /^https?:/.test(t.getURL()) && !isExtensionPopup(t) && !glancePages.has(t.id));
+    .filter((t) => !t.isDestroyed() && t.getType() === 'webview' && windowOf(t) === w && /^https?:/.test(t.getURL()) && !isExtensionPopup(t) && !glancePages.has(t.id) && !sidePages.has(t.id));
   const choices = [
     ...tabs.map((t) => ({ id: `tab:${t.id}`, kind: 'tab', name: t.getTitle() || t.getURL(), icon: pageFavicons.get(t.id) || '' })),
     ...sources.map((x) => ({ id: x.id, kind: x.id.startsWith('screen:') ? 'screen' : 'window', name: x.name })),
@@ -797,15 +808,22 @@ function sidebarMenuOnBlank(win) {
 // Windows' own window move, for a drag that starts on a button (koffi calls user32 for it): the page lets go of the
 // pointer and Windows is told the title bar was pressed there, so the window moves just as from the title bar,
 // snapping to the screen's edges. null where that isn't available (other systems, or koffi failed to load).
+let user32Lib;
+function loadUser32() {
+  if (user32Lib === undefined) {
+    const koffi = require('koffi');
+    user32Lib = koffi.load('user32.dll');
+    koffi.struct('ULTIMA_POINT', { x: 'long', y: 'long' });
+  }
+  return user32Lib;
+}
 let titleBarPress;
 function nativeTitleBarPress() {
   if (titleBarPress !== undefined) return titleBarPress;
   titleBarPress = null;
   if (process.platform !== 'win32') return null;
   try {
-    const koffi = require('koffi');
-    const user32 = koffi.load('user32.dll');
-    koffi.struct('ULTIMA_POINT', { x: 'long', y: 'long' });
+    const user32 = loadUser32();
     const getCursorPos = user32.func('bool __stdcall GetCursorPos(_Out_ ULTIMA_POINT *point)');
     const releaseCapture = user32.func('bool __stdcall ReleaseCapture()');
     const postMessage = user32.func('bool __stdcall PostMessageW(uintptr_t hwnd, uint32_t msg, uintptr_t wParam, intptr_t lParam)');
@@ -825,6 +843,84 @@ function nativeTitleBarPress() {
     console.warn('[window drag] Windows\' own window move is unavailable:', err.message);
   }
   return titleBarPress;
+}
+
+// The window's own buttons, drawn by Ultima (renderer/wincontrols.js)
+ipcMain.on('window:control', (e, act) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (!win || win.isDestroyed()) return;
+  if (act === 'minimize') win.minimize();
+  else if (act === 'maximize') { if (win.isMaximized()) win.unmaximize(); else win.maximize(); }
+  else if (act === 'close') win.close();
+});
+// Where the pointer is, in the window's own pixels (null outside it): the top strip stays down while it's near
+// (renderer/topbar.js), wherever it is, over a page or a title-bar area, which the window itself never hears about.
+ipcMain.handle('window:cursor', (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (!win || win.isDestroyed() || !win.isVisible()) return null;
+  const p = screen.getCursorScreenPoint();
+  const b = win.getContentBounds();
+  const zoom = e.sender.getZoomFactor() || 1;
+  // (a little way above it counts too: past a maximized window's top edge there may be a taskbar, not a screen edge
+  // that stops the pointer, and overshooting on the way to the strip mustn't put it away)
+  if (p.x < b.x || p.y < b.y - 48 || p.x >= b.x + b.width || p.y >= b.y + b.height) return null;
+  return { x: (p.x - b.x) / zoom, y: (p.y - b.y) / zoom };
+});
+// A Mac's window buttons hide with the sidebar they sit in, and come back with it or the top strip
+ipcMain.on('window:traffic-lights', (e, show) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (process.platform === 'darwin' && win && !win.isDestroyed() && !win.isFullScreen()) win.setWindowButtonVisibility(Boolean(show));
+});
+
+// The pointer resting at a window's top edge slides the top strip down (renderer/topbar.js). With the window not
+// maximized, that edge is Windows' for resizing and the window never hears of the pointer there (Windows tells
+// Chromium's inner window, which a hook on the window can't see); maximized, the screen's edge may not stop the
+// pointer there (a taskbar along the top of the screen), so a thin band is hard to rest in. So it's watched from here,
+// a dozen times a second while a window is open: the top EDGE_BAND pixels (the sliver above the page, and a little of
+// the page). Two looks running, so passing over the edge doesn't bring it down.
+const EDGE = { timer: null, windowAt: undefined };
+const EDGE_BAND = 10;
+function topLevelWindowAt(p) {
+  if (EDGE.windowAt === undefined) {
+    EDGE.windowAt = null;
+    try {
+      const user32 = loadUser32();
+      const fromPoint = user32.func('uintptr_t __stdcall WindowFromPoint(ULTIMA_POINT point)');
+      const ancestor = user32.func('uintptr_t __stdcall GetAncestor(uintptr_t hwnd, uint32_t flags)');
+      EDGE.windowAt = (pt) => Number(ancestor(fromPoint(pt), 2 /* GA_ROOT */));
+    } catch (err) {
+      console.warn('[top edge] which window is under the pointer is unknown:', err.message);
+    }
+  }
+  return EDGE.windowAt ? EDGE.windowAt(screen.dipToScreenPoint(p)) : null;
+}
+const edgeWatched = (win) => !win.isDestroyed() && win.isVisible() && !win.isMinimized() && !win.isFullScreen();
+function watchTopEdges() {
+  if (process.platform !== 'win32') return;
+  const any = [...windows.values()].some((w) => edgeWatched(w.win));
+  if (any && !EDGE.timer) EDGE.timer = setInterval(lookAtTopEdges, 80);
+  if (!any && EDGE.timer) { clearInterval(EDGE.timer); EDGE.timer = null; }
+}
+function lookAtTopEdges() {
+  const p = screen.getCursorScreenPoint();
+  for (const w of windows.values()) {
+    const { win } = w;
+    let at = false;
+    if (edgeWatched(win)) {
+      const b = win.getContentBounds();
+      if (p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y <= b.y + EDGE_BAND) {
+        const h = win.getNativeWindowHandle();
+        const under = topLevelWindowAt(p);
+        at = under === null || under === (h.length >= 8 ? Number(h.readBigUInt64LE()) : h.readUInt32LE());
+      }
+      if (at) {
+        w.edgeLooks = (w.edgeLooks || 0) + 1;
+        const zoom = win.webContents.getZoomFactor() || 1;
+        if (w.edgeLooks === 2) sendTo(w, 'top-edge', { x: (p.x - b.x) / zoom, y: (p.y - b.y) / zoom });
+      }
+    }
+    if (!at) w.edgeLooks = 0;
+  }
 }
 
 // A window dragged by one of the sidebar's top buttons (app.js: initWindowDrag). On Windows, Windows moves it as from
@@ -1256,7 +1352,7 @@ function queryTabs(q = {}) {
   const cur = currentWindow({ normal: true });
   const inCurrent = new Set(); // tab ids in the window you're using ("the current window" is that one, not the popout)
   const tabs = webContents.getAllWebContents()
-    .filter((wc) => !wc.isDestroyed() && wc.getType() === 'webview' && (!isExtensionPopup(wc) || popouts.has(wc.id)) && windowOf(wc) && !isPrivate(wc))
+    .filter((wc) => !wc.isDestroyed() && wc.getType() === 'webview' && (!isExtensionPopup(wc) || popouts.has(wc.id)) && windowOf(wc) && !isPrivate(wc) && !sidePages.has(wc.id))
     .map((wc) => {
       if (popouts.has(wc.id)) return { ...tabDetails(wc), windowId: POPOUT_WINDOW, active: true, highlighted: true, selected: true };
       if (windowOf(wc) === cur) inCurrent.add(wc.id);
@@ -2553,6 +2649,7 @@ function setAppMenu() {
       cmd('Vertical or Horizontal Tabs', 'toggle-tab-layout'),
       cmd('Compact Sidebar', 'toggle-sidebar'),
       cmd('Hide Sidebar', 'toggle-sidebar-hidden'),
+      cmd('Show or Hide Side Page', 'toggle-sidepage'),
       cmd('Edit Sidebar…', 'customize-sidebar'),
       sep,
       cmd('Reload Page', 'reload'),
@@ -2703,7 +2800,7 @@ function createWindow({ private: priv = false, restore = null, url = null, at = 
     vibrancy: process.platform === 'darwin' ? 'under-window' : undefined,
     visualEffectState: 'active',
     titleBarStyle: 'hidden',
-    titleBarOverlay: titleBarOverlay(),
+    titleBarOverlay: MAIN_OVERLAY,
     trafficLightPosition: { x: 14, y: 13 },
     show: false,
     webPreferences: {
@@ -2778,6 +2875,9 @@ function createWindow({ private: priv = false, restore = null, url = null, at = 
       const b = win.getContentBounds();
       sendTo(w, 'mouse-nav', { back: button === 1, x: p.x - b.x, y: p.y - b.y });
     });
+    // the top edge watch (watchTopEdges) runs while a window isn't maximized
+    for (const ev of ['show', 'hide', 'maximize', 'unmaximize', 'minimize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, watchTopEdges);
+    win.on('closed', () => setImmediate(watchTopEdges));
   }
 
   // Lock down every <webview> the UI creates.
@@ -2904,13 +3004,31 @@ app.on('web-contents-created', (_e, wc) => {
 // Windows and tabs a page opens. A site may open one only within a few seconds of your click or key press, one per
 // click (as in Chrome), unless you allowed its pop-ups yourself. Real pop-ups (sign-in and payment windows) need
 // window.opener, so they get a window of their own (openPopup) unless the site's pop-ups are blocked; links opened in
-// a new tab aren't pop-ups, and open as tabs in the page's Ultima window.
+// a new tab aren't pop-ups, and open as tabs in the page's Ultima window, except sign-ins (signInOpen).
+// A sign-in a page opens in a new tab tells the page when it's done through window.opener (YouTube Studio's "Verify
+// it's you", "Sign in with Google" buttons), which a tab can't keep: the page would wait forever. Chrome keeps it; here
+// these get a pop-up window too. Not a tab opened behind (Ctrl+click) or one the page opened without an opener.
+const SIGN_IN_HOSTS = new Set(['accounts.google.com', 'accounts.youtube.com', 'login.microsoftonline.com', 'login.live.com',
+  'login.microsoft.com', 'appleid.apple.com', 'idmsa.apple.com', 'id.twitch.tv', 'api.twitter.com', 'auth.atlassian.com']);
+function signInOpen(url, disposition, features) {
+  if (disposition !== 'foreground-tab' || /\bnoopener\b/i.test(features || '')) return false;
+  try {
+    const u = new URL(url);
+    const q = u.searchParams;
+    return SIGN_IN_HOSTS.has(u.hostname)
+      || /\/(reauth|oauth2?|authorize|auth|signin|sign-in|login|sso|openid-connect)(\/|$)/i.test(u.pathname)
+      // what any OAuth or OpenID sign-in carries, wherever it lives
+      || (q.has('client_id') && (q.has('redirect_uri') || q.has('response_type')))
+      || q.has('SAMLRequest');
+  } catch { return false; }
+}
 function guardWindowOpen(wc) {
   let pressedAt = 0;
   const id = wc.id;
   wc.on('input-event', (_ev, input) => { if (ACTIVATING_INPUT.has(input.type)) pressedAt = Date.now(); });
   wc.once('destroyed', () => framePressedAt.delete(id));
-  wc.setWindowOpenHandler(({ url, disposition }) => {
+  wc.setWindowOpenHandler(({ url, disposition: asked, features }) => {
+    const disposition = signInOpen(url, asked, features) ? 'new-window' : asked;
     const home = homeWindowOf(wc);
     // Only Ultima's and extensions' own pages may open what they like. A blank page (a pop-up a site opened empty and
     // fills in) counts as the site that opened it.
@@ -3311,6 +3429,19 @@ function registerIpc() {
     if (!wc || wc.hostWebContents !== e.sender) return; // only the window's own pages
     if (on) glancePages.add(wc.id); else glancePages.delete(wc.id);
   });
+  handleFrom('side-page:watch', (e, id) => {
+    const wc = webContents.fromId(Number(id));
+    if (wc && wc.hostWebContents === e.sender) sidePages.add(wc.id); // only the window's own pages
+  });
+  // a small picture of one of the window's own pages (a split pane dragged as a card: split.js)
+  handleFrom('page:snapshot', async (e, id, width) => {
+    const wc = webContents.fromId(Number(id));
+    if (!wc || wc.hostWebContents !== e.sender || wc.isDestroyed()) return '';
+    const img = await wc.capturePage().catch(() => null);
+    if (!img || img.isEmpty()) return '';
+    const w = Math.max(80, Math.min(640, Number(width) || 320));
+    return `data:image/jpeg;base64,${img.resize({ width: w, quality: 'good' }).toJPEG(80).toString('base64')}`;
+  });
   ipcMain.on('ultima:scriptlets', (e) => {
     try {
       const f = blockedFrame(e.senderFrame);
@@ -3390,7 +3521,8 @@ function registerIpc() {
   });
   handleFrom('overlay:set', (e, { color, symbolColor }) => {
     const win = parentOf(e);
-    if (win && process.platform !== 'darwin' && !OWN_CAPTION_ICONS) win.setTitleBarOverlay({ color: GLASS ? CLEAR : color, symbolColor, height: 40 });
+    // (only a window with Windows' own buttons: Ultima's own windows draw theirs)
+    if (win && process.platform !== 'darwin' && !OWN_CAPTION_ICONS && !windows.has(win.id)) win.setTitleBarOverlay({ color: GLASS ? CLEAR : color, symbolColor, height: 40 });
   });
 
   handle('history:add', (entry) => data.addHistory(entry));

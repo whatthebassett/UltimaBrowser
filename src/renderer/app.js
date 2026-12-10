@@ -141,6 +141,7 @@ function runCommand(cmd) {
       return applySettings({ sidebarCollapsed: !B.settings.sidebarCollapsed });
     case 'toggle-tab-layout': return toggleTabLayout();
     case 'toggle-sidebar-hidden': return toggleSidebarHidden();
+    case 'toggle-sidepage': return toggleSidePage(); // rightbar.js
     case 'toggle-fullscreen': return window.ultima.toggleFullscreen();
     case 'open-import': return openInternal('settings#import');
     case 'make-default-browser': return makeDefaultBrowser();
@@ -228,9 +229,8 @@ const updateChrome = debounce(async () => {
     $('.url-icon').innerHTML = icon('search', 14);
     $('.url-icon').classList.remove('secure');
     $('.url-text').textContent = 'Search or enter address';
-    $('#page-title').textContent = '';
     for (const id of ['#btn-back', '#btn-forward']) $(id).disabled = true;
-    for (const id of ['#btn-star', '#btn-find', '#zoom-pill', '#btn-key']) $(id).hidden = true;
+    for (const id of ['#btn-star', '#zoom-pill', '#btn-key']) $(id).hidden = true;
     return;
   }
   const internal = isInternal(tab.url);
@@ -247,13 +247,11 @@ const updateChrome = debounce(async () => {
   // (the whole address in a traditional address bar: Settings → Address bar)
   const shown = addressMode() === 'classic' ? tab.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : hostname(tab.url) || tab.url;
   $('.url-text').textContent = internal ? 'Search or enter address' : shown + (tab.url.startsWith('http://') ? ' — not secure' : '');
-  if (tab.private && !B.private) $('.url-text').insertAdjacentHTML('afterbegin', '<span class="url-private">Private</span>'); // among normal tabs
-  $('#page-title').textContent = internal ? '' : tab.title;
+  if (tab.private || B.private) $('.url-text').insertAdjacentHTML('afterbegin', '<span class="url-private">Private</span>'); // (a private window, or a private tab among normal ones)
   $('#btn-back').disabled = !(wv?.canGoBack() || (internal && tab.webview));
   $('#btn-forward').disabled = !wv?.canGoForward();
   $('#btn-reload').innerHTML = icon(tab.loading ? 'stop' : 'reload', 16);
   $('#btn-star').hidden = internal;
-  $('#btn-find').hidden = internal;
   const zoomPct = Math.round(1.2 ** (baseZoomLevel() + tab.zoom) * 100);
   $('#zoom-pill').hidden = !wv || tab.zoom === 0;
   $('#zoom-pill').textContent = `${zoomPct}%`;
@@ -261,7 +259,8 @@ const updateChrome = debounce(async () => {
     const [marked, logins] = await Promise.all([window.ultima.isBookmarked(tab.url), pageLogins(tab)]);
     if (activeTab() !== tab) return;
     $('#btn-star').classList.toggle('on', marked);
-    $('#btn-star').innerHTML = icon('star', 16).replace('fill="none"', marked ? 'fill="currentColor"' : 'fill="none"');
+    $('#btn-star').innerHTML = icon('star', 15).replace('fill="none"', marked ? 'fill="currentColor"' : 'fill="none"');
+    $('#btn-star').dataset.label = marked ? 'Edit this page’s Waypoint' : 'Add this page to Waypoints';
     $('#btn-key').hidden = !logins.length && !tab.pwOffer;
     $('#btn-key').classList.toggle('on', Boolean(tab.pwOffer)); // a sign-in waiting to be saved
   } else {
@@ -362,8 +361,14 @@ function initFind() {
 async function onPageMenu({ token, webContentsId, x, y, items }) {
   // Electron reports webview right-clicks in window coordinates already
   const tab = B.tabs.find((t) => ready(t) && t.webview.getWebContentsId() === webContentsId);
+  // Pin tab and Add to Essentials (main leaves them to this window, which knows where the tab is)
+  const words = { 'tab:pin': tab?.zone === 'pinned' ? 'Unpin tab' : 'Pin tab', 'tab:essential': tab?.zone === 'essential' ? 'Remove from Essentials' : 'Add to Essentials' };
+  items = items.flatMap((it) => (!words[it.id] ? [it] : tab ? [{ ...it, label: words[it.id] }] : []))
+    .filter((it, i, all) => it.type !== 'separator' || (i > 0 && all[i - 1].type !== 'separator' && i < all.length - 1));
   const id = await showMenu(items, { x, y });
   if (!id) return;
+  if (id === 'tab:pin') return togglePin(tab);
+  if (id === 'tab:essential') return toggleEssential(tab);
   tab?.webview.focus(); // edit commands act on the page's focused text box
   await new Promise((done) => { setTimeout(done, 30); });
   window.ultima.choosePageMenu({ token, id });
@@ -424,6 +429,7 @@ async function onUiContextMenu(e) {
         { id: 'toggle-sidebar', label: B.settings.sidebarCollapsed ? 'Expand sidebar' : 'Compact sidebar', icon: 'sidebar', shortcut: 'toggle-sidebar' },
         { id: 'toggle-sidebar-hidden', label: B.settings.sidebarHidden ? 'Keep sidebar open' : 'Hide sidebar', icon: 'sidebar', shortcut: 'toggle-sidebar-hidden' },
       ]),
+      { id: 'toggle-sidepage', label: RB.view ? 'Close side page' : 'Open side page', icon: 'sidebar', shortcut: 'toggle-sidepage' },
       ...(sbb ? [] : [{ id: 'customize-sidebar', label: `Edit ${across ? 'toolbar' : 'sidebar'}…`, icon: 'sidebar', shortcut: 'customize-sidebar' }]),
       { id: 'open-shortcuts', label: 'Keyboard shortcuts', icon: 'command', shortcut: 'open-shortcuts' },
       { id: 'open-settings', label: 'Settings', icon: 'settings', shortcut: 'open-settings' },
@@ -477,6 +483,7 @@ function applyTheme() {
   rootEl.style.setProperty('--ess-height', `${Math.max(36, Math.min(72, s.essentialsHeight ?? 44))}px`);
   applySidebarStyle(); // font, text size and tab height (sidebarstyle.js)
   applyTabLayout(); // vertical or horizontal tabs (tablayout.js)
+  applyRightbar(); // the side page's width and web pages (rightbar.js)
   document.body.classList.toggle('loader-line', s.loadingStyle === 'line');
   document.body.classList.toggle('loader-glow', s.loadingStyle === 'glow'); // a glowing line along the address bar's bottom
   document.body.classList.toggle('no-tab-glow', s.tabGlow === false);
@@ -561,6 +568,7 @@ function onDownload(d) {
   updateDownloadRing(d.state);
   rerenderIfShowing('downloads');
   if (WG.kind === 'downloads') renderWidget(); // the Downloads dropdown follows along (widgets.js)
+  if (WGD.kind === 'downloads') renderWidget(WGD); // and the list in the side page
 }
 
 // A half ring over the top of the Downloads button fills as everything downloading comes in (a short piece sweeps
@@ -622,15 +630,12 @@ async function boot() {
   document.body.classList.toggle('glass', state.glass);
   applyTheme();
 
-  $('#brand').innerHTML = `<span class="pt-sep">-</span>${LOGO}<span>ULTIMA</span>${B.private ? `<span class="private-badge" title="Pages you visit here aren’t saved">${icon('incognito', 13)} Private</span>` : ''}`;
-  // the sidebar's customizable buttons are set up in sidebarbuttons.js
-  const buttons = {
-    'btn-star': ['star', 'bookmark'], 'btn-find': ['find', 'find'], 'btn-key': ['key', 'fill-login'],
-  };
+  // the page's buttons in the address bar (the sidebar's customizable buttons are set up in sidebarbuttons.js)
+  const buttons = { 'btn-star': ['star', 'bookmark'], 'btn-key': ['key', 'fill-login'] };
   for (const [id, [ic, cmd]] of Object.entries(buttons)) {
     const b = document.getElementById(id);
-    b.insertAdjacentHTML('afterbegin', icon(ic, 16));
-    b.addEventListener('click', () => runCommand(cmd));
+    b.insertAdjacentHTML('afterbegin', icon(ic, 15));
+    b.addEventListener('click', (e) => { e.stopPropagation(); runCommand(cmd); });
   }
   initSidebarButtons();
   initBookmarkBar();
@@ -656,7 +661,8 @@ async function boot() {
   initPasswordFill();
   initAutofill(); // autofill.js
   initManagerImport(); // pmimport.js
-  $('#zoom-pill').onclick = () => zoom(activeTab(), 0);
+  $('#zoom-pill').onclick = (e) => { e.stopPropagation(); zoom(activeTab(), 0); };
+  $('#btn-cws').addEventListener('click', (e) => e.stopPropagation()); // (extensions.js installs)
 
   initTabStrip();
   initPinRings();
@@ -675,6 +681,8 @@ async function boot() {
   initSpaceUi();
   initResizer();
   initSidebarHide();
+  initTopStrip(); // topbar.js
+  initRightbar(); // rightbar.js
   initTabLayout();
   initPalette();
   initFind();

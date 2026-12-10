@@ -1,5 +1,5 @@
-// Per-space themes (Arc-style): 1–3 colors that make a gradient across the sidebar and toolbar,
-// with intensity, grain and an optional light/dark override. Edited in a floating panel with a color wheel.
+// Per-space themes (Arc-style): 1–3 colors that make a gradient across the sidebar and toolbar, each with its own
+// intensity, plus grain and an optional light/dark override. Edited in a floating panel with a color wheel.
 
 const THEME_PRESETS = [
   { name: 'Violet', colors: ['#8b5cf6'] },
@@ -65,6 +65,9 @@ function hslToHex({ h, s, l }) {
 const hslCss = (c, a = 1) => `hsl(${c.h} ${c.s}% ${c.l}% / ${a.toFixed(3)})`;
 
 // ---------- model ----------
+// A theme's colors are { h, s, l, i }: i is that color's intensity (0–100). A color without one (themes from before
+// colors had their own) takes the theme's intensity. With "Same for every color" on (theme.linked), the lightness and
+// intensity sliders set every color at once.
 function defaultTheme(color = '#8b5cf6') {
   return { colors: [hexToHsl(color) || hexToHsl('#8b5cf6')], intensity: 55, grain: 0, mode: 'auto' };
 }
@@ -75,16 +78,19 @@ function spaceTheme(space) {
   return space.theme;
 }
 
+const colorIntensity = (t, c) => (Number.isFinite(c.i) ? c.i : t.intensity);
+
+// minIntensity: no color fainter than that (a chip shows the colors at full strength: 100)
 function themeBackground(t) {
-  const a = t.intensity / 100;
   const c = t.colors;
-  if (c.length === 1) return `linear-gradient(180deg, ${hslCss(c[0], a)}, ${hslCss(c[0], a * 0.45)})`;
-  if (c.length === 2) return `linear-gradient(160deg, ${hslCss(c[0], a)}, ${hslCss(c[1], a)})`;
+  const [a0, a1, a2] = c.map((x) => Math.max(t.minIntensity || 0, colorIntensity(t, x)) / 100);
+  if (c.length === 1) return `linear-gradient(180deg, ${hslCss(c[0], a0)}, ${hslCss(c[0], a0 * 0.45)})`;
+  if (c.length === 2) return `linear-gradient(160deg, ${hslCss(c[0], a0)}, ${hslCss(c[1], a1)})`;
   // three colors: a soft mesh — one in each far corner over a diagonal blend through the middle color
   return [
-    `radial-gradient(85% 55% at 0% 0%, ${hslCss(c[0], a)}, transparent 75%)`,
-    `radial-gradient(85% 60% at 100% 100%, ${hslCss(c[2], a)}, transparent 75%)`,
-    `linear-gradient(160deg, ${hslCss(c[0], a * 0.6)}, ${hslCss(c[1], a)} 50%, ${hslCss(c[2], a * 0.6)})`,
+    `radial-gradient(85% 55% at 0% 0%, ${hslCss(c[0], a0)}, transparent 75%)`,
+    `radial-gradient(85% 60% at 100% 100%, ${hslCss(c[2], a2)}, transparent 75%)`,
+    `linear-gradient(160deg, ${hslCss(c[0], a0 * 0.6)}, ${hslCss(c[1], a1)} 50%, ${hslCss(c[2], a2 * 0.6)})`,
   ].join(', ');
 }
 
@@ -210,6 +216,7 @@ function openThemeEditor(space = activeSpace()) {
     <label class="te-slider"><span>Lightness</span><input type="range" data-k="l" min="8" max="92"></label>
     <label class="te-slider"><span>Intensity</span><input type="range" data-k="intensity" min="0" max="100"></label>
     <label class="te-slider"><span>Grain</span><input type="range" data-k="grain" min="0" max="100"></label>
+    <label class="te-link"><input type="checkbox" data-link> Same for every color</label>
     <div class="te-presets">${THEME_PRESETS.map((p, i) => `<button class="te-preset" data-preset="${i}" title="${esc(p.name)}" style="background:${presetBackground(p)}"></button>`).join('')}</div>
     <div class="te-foot"><button class="btn" data-act="reset">Undo changes</button><button class="btn primary" data-act="done">Done</button></div>
   </div>`);
@@ -261,14 +268,23 @@ function renderThemeEditor() {
     return `<span class="te-dot ${i === TE.sel ? 'sel' : ''}" data-dot="${i}" style="left:${p.x}px;top:${p.y}px;background:${hslToHex(c)}"></span>`;
   }).join('');
   $('.te-count', el).textContent = t.colors.length === 1 ? 'Solid' : `${t.colors.length} colors`;
-  $('.te-chip', el).style.background = themeBackground({ ...t, intensity: 100 });
+  $('.te-chip', el).style.background = themeBackground({ ...t, minIntensity: 100 });
   const hex = $('.te-hex', el);
   if (document.activeElement !== hex) hex.value = hslToHex(cur);
   $('[data-act=add]', el).disabled = t.colors.length >= MAX_THEME_COLORS;
   $('[data-act=remove]', el).disabled = t.colors.length <= 1;
   $('[data-k=l]', el).value = cur.l;
-  $('[data-k=intensity]', el).value = t.intensity;
+  $('[data-k=intensity]', el).value = colorIntensity(t, cur);
   $('[data-k=grain]', el).value = t.grain;
+  $('[data-link]', el).checked = Boolean(t.linked);
+  $('.te-link', el).hidden = t.colors.length <= 1;
+}
+
+// every color as light and as strong as the selected one
+function matchThemeColors(t) {
+  const cur = t.colors[TE.sel];
+  const i = colorIntensity(t, cur);
+  for (const c of t.colors) { c.l = cur.l; c.i = i; }
 }
 
 function wireThemeEditor(el) {
@@ -302,12 +318,13 @@ function wireThemeEditor(el) {
     const theme = t();
     if (b.dataset.mode) theme.mode = b.dataset.mode;
     else if (b.dataset.preset) {
-      theme.colors = THEME_PRESETS[Number(b.dataset.preset)].colors.map(hexToHsl);
+      const i = colorIntensity(theme, theme.colors[TE.sel]); // as strong as the color you had selected
+      theme.colors = THEME_PRESETS[Number(b.dataset.preset)].colors.map((x) => ({ ...hexToHsl(x), i }));
       TE.sel = 0;
     } else if (b.dataset.act === 'add' && theme.colors.length < MAX_THEME_COLORS) {
       // a new color starts opposite the selected one on the wheel
       const c = theme.colors[TE.sel];
-      theme.colors.push({ h: (c.h + 150) % 360, s: Math.max(55, c.s), l: c.l });
+      theme.colors.push({ h: (c.h + 150) % 360, s: Math.max(55, c.s), l: c.l, i: colorIntensity(theme, c) });
       TE.sel = theme.colors.length - 1;
     } else if (b.dataset.act === 'remove') return removeThemeColor();
     else if (b.dataset.act === 'reset') { TE.space.theme = JSON.parse(JSON.stringify(TE.before)); TE.sel = 0; }
@@ -316,17 +333,24 @@ function wireThemeEditor(el) {
   });
 
   el.addEventListener('input', (e) => {
+    if (e.target.matches('[data-link]')) {
+      t().linked = e.target.checked;
+      if (t().linked) matchThemeColors(t()); // on: the others take the selected color's lightness and intensity now
+      return themeChanged();
+    }
     const k = e.target.dataset.k;
     if (!k) return;
     if (k === 'l') t().colors[TE.sel].l = Number(e.target.value);
+    else if (k === 'intensity') t().colors[TE.sel].i = Number(e.target.value); // the selected color's own, as lightness is
     else t()[k] = Number(e.target.value);
-    themeChanged();
+    if (t().linked && (k === 'l' || k === 'intensity')) matchThemeColors(t());
+    return themeChanged();
   });
 
   const hex = $('.te-hex', el);
   const commitHex = () => {
     const c = hexToHsl(hex.value);
-    if (c) { t().colors[TE.sel] = c; themeChanged(); } else hex.value = hslToHex(t().colors[TE.sel]);
+    if (c) { t().colors[TE.sel] = { ...c, i: colorIntensity(t(), t().colors[TE.sel]) }; themeChanged(); } else hex.value = hslToHex(t().colors[TE.sel]);
   };
   hex.addEventListener('change', commitHex);
   hex.addEventListener('keydown', (e) => { if (matchesKey(e, 'field.submit')) { e.preventDefault(); commitHex(); hex.blur(); } });

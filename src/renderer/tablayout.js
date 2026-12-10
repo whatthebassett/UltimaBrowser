@@ -8,8 +8,9 @@ const TL = { mode: 'vertical', home: null };
 const tabsAcross = () => TL.mode === 'horizontal';
 
 // what goes where in horizontal mode
+// (the page's own buttons are in the address bar; the window's buttons end the strip: wincontrols.js)
 const TL_STRIP = ['#space-bar', '#essentials', '#pinned-list', '#sidebar .zone-sep', '#tabs', '#btn-newtab'];
-const TL_TOOLBAR = ['#sidebar .nav', '#urlbar', '#topbar .top-actions', '#sidebar .sb-foot'];
+const TL_TOOLBAR = ['#sidebar .nav', '#urlbar', '#sidebar .sb-foot'];
 
 // Called with every settings change (applyTheme): rearranges only when the layout changes. Switched while Ultima is open
 // (not as it starts), the change slides: the bar that's there leaves, then the new one arrives (switchTabLayout).
@@ -23,14 +24,15 @@ function applyTabLayout() {
 function setTabLayout(mode) {
   TL.mode = mode;
   document.body.classList.toggle('htabs', mode === 'horizontal');
+  document.body.classList.remove('top-peek'); // (the top strip is a vertical-tabs thing: topbar.js)
   if (mode === 'horizontal') {
     // where each part lives now, to put it back (each one's next sibling is the whitespace after it, which stays)
-    TL.home = [...TL_STRIP, ...TL_TOOLBAR].map((sel) => { const el = $(sel); return { el, parent: el.parentElement, next: el.nextSibling }; });
+    TL.home = [...TL_STRIP, ...TL_TOOLBAR, '#win-buttons'].map((sel) => { const el = $(sel); return { el, parent: el.parentElement, next: el.nextSibling }; });
     const strip = h('<div id="hstrip" class="hstrip drag"></div>');
     const bar = h('<div id="htoolbar" class="htoolbar"></div>');
     for (const sel of TL_STRIP) strip.append($(sel));
     // room to move the window by that tabs never take, however many are open (the strip's empty stretch is gone then)
-    strip.append(h('<div class="hstrip-grip" aria-hidden="true"></div>'));
+    strip.append(h('<div class="hstrip-grip" aria-hidden="true"></div>'), $('#win-buttons'));
     for (const sel of TL_TOOLBAR) bar.append($(sel));
     $('#sidebar').prepend(strip, bar);
   } else {

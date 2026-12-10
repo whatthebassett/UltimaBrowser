@@ -260,7 +260,7 @@ const SETTINGS_TABS = [
           sRow('Glow on hover', 'Tabs glow in your accent color when you point at them.', sSwitch('tabGlow')),
         ]),
         sGroup('Waypoints bar', [
-          sRow('Show Waypoints bar', `Your Waypoints under the toolbar.${keyText('toggle-bookmarks-bar') ? ` Shortcut: ${esc(keyText('toggle-bookmarks-bar'))}.` : ''}`, sSwitch('showBookmarksBar')),
+          sRow('Show Waypoints bar', `${tabsAcross() ? 'Your Waypoints under the toolbar.' : 'In the strip at the top of the window.'}${keyText('toggle-bookmarks-bar') ? ` Shortcut: ${esc(keyText('toggle-bookmarks-bar'))}.` : ''}`, sSwitch('showBookmarksBar')),
           sRow('Center Waypoints', 'Put them in the middle of the bar.', sSwitch('centerBookmarksBar')),
           sRow('Import a bookmarks bar', 'Copy the bookmarks bar from Chrome, Edge, Brave or Vivaldi.',
             `<button class="btn" data-run="import-bookmarks-bar">${icon('import', 14)} Import…</button>`),
@@ -335,7 +335,7 @@ const SETTINGS_TABS = [
       sGroup('', B.spaces.map((sp) => sRow(
         `<span class="s-space">${sp.icon}</span>${esc(sp.name)}${sp.id === B.activeSpaceId ? ' <span class="s-badge">Current</span>' : ''}`,
         `${spaceTheme(sp).colors.length === 1 ? 'Solid color' : `${spaceTheme(sp).colors.length}-color gradient`} · ${({ auto: 'follows app mode', light: 'always light', dark: 'always dark' })[spaceTheme(sp).mode]}${sp.separate ? ' · own sign-ins' : ''}${sp.ownEssentials ? ' · own Essentials' : ''}`,
-        `<span class="s-theme-chip" data-chip="${sp.id}" style="background:${themeBackground({ ...spaceTheme(sp), intensity: 100 })}"></span>
+        `<span class="s-theme-chip" data-chip="${sp.id}" style="background:${themeBackground({ ...spaceTheme(sp), minIntensity: 100 })}"></span>
          <button class="btn" data-space-theme="${sp.id}">${icon('palette', 14)} Edit theme</button>
          <button class="icon-btn" data-space-menu="${sp.id}" title="More">${icon('more', 16)}</button>`,
       ))),
@@ -373,7 +373,7 @@ const SETTINGS_TABS = [
         `${extIcon(e, 20)}${esc(e.name)} <span class="s-badge s-badge-quiet">${esc(e.version)}</span>${e.source === 'unpacked' ? ' <span class="s-badge s-badge-quiet">Unpacked</span>' : ''}${e.updateReady ? ` <span class="s-badge">Version ${esc(e.updateReady)} ready</span>` : ''}`,
         e.error ? `<span class="s-error">Couldn’t start: ${esc(e.error)}</span>` : `${esc(e.description || '')}${extPartly(e)}`,
         `${e.updateReady ? `<button class="btn primary" data-ext-update="${esc(e.id)}">Update</button>` : ''}${e.optionsPage ? `<button class="btn" data-ext-options="${esc(e.id)}">Options</button>` : ''}
-         <button class="icon-btn ${e.pinned ? 'on' : ''}" data-ext-pin="${esc(e.id)}" title="${e.pinned ? 'Unpin from toolbar' : 'Pin to toolbar'}">${icon('pin', 15)}</button>
+         <button class="icon-btn ${e.pinned ? 'on' : ''}" data-ext-pin="${esc(e.id)}" title="${e.pinned ? 'Unpin from side page' : 'Pin to side page'}">${icon('pin', 15)}</button>
          <button class="icon-btn" data-ext-remove="${esc(e.id)}" title="Remove">${icon('trash', 15)}</button>
          <button class="switch ${e.enabled ? 'on' : ''}" data-ext-toggle="${esc(e.id)}" role="switch" title="${e.enabled ? 'Turn off' : 'Turn on'}"></button>`,
       )) : [sRow('No extensions yet', 'Add one from the Chrome Web Store below.', '')]),
@@ -789,5 +789,5 @@ function loaderCustomEditor(saved = null) {
 // Keeps a space's theme preview on the Spaces tab in step while its theme is being edited.
 function refreshSettingsSpaceChip(space) {
   const chip = document.querySelector(`.s-theme-chip[data-chip="${space.id}"]`);
-  if (chip) chip.style.background = themeBackground({ ...spaceTheme(space), intensity: 100 });
+  if (chip) chip.style.background = themeBackground({ ...spaceTheme(space), minIntensity: 100 });
 }

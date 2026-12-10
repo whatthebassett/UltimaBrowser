@@ -27,6 +27,7 @@ const ICONS = {
   tab: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/>',
   window: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M6.5 6.5h.01M9 6.5h.01"/>',
   incognito: '<path d="M2.5 11.5h19"/><path d="M5 11.5l1.8-6.2a1 1 0 0 1 1.4-.6L12 6.5l3.8-1.8a1 1 0 0 1 1.4.6l1.8 6.2"/><circle cx="7.5" cy="16.5" r="2.8"/><circle cx="16.5" cy="16.5" r="2.8"/><path d="M10.3 16.2a2.5 2.5 0 0 1 3.4 0"/>',
+  essential: '<rect x="3.5" y="3.5" width="7" height="7" rx="2" fill="currentColor"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>', // the Essentials grid, one tile in it (not the star: that's Waypoints)
   pin: '<path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',

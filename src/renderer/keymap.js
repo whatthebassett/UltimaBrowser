@@ -49,8 +49,8 @@
     { id: 'palette', title: 'Control Palette', group: 'Navigation', keys: ['Mod+K', 'Mod+Shift+P'] },
     { id: 'edit-url', title: 'Edit address', group: 'Navigation', keys: ['Mod+L', 'Alt+D', 'F6'] },
     { id: 'url-menu', title: 'Address bar menu', group: 'Navigation', keys: ['Alt+E'] },
-    { id: 'back', title: 'Back', group: 'Navigation', keys: ['Alt+Left', 'BrowserBack'] },
-    { id: 'forward', title: 'Forward', group: 'Navigation', keys: ['Alt+Right', 'BrowserForward'] },
+    { id: 'back', title: 'Back', group: 'Navigation', keys: ['Mod+[', 'BrowserBack'] }, // (Alt+Left and Alt+Right are for the sidebars)
+    { id: 'forward', title: 'Forward', group: 'Navigation', keys: ['Mod+]', 'BrowserForward'] },
     { id: 'reload', title: 'Reload', group: 'Navigation', keys: ['Mod+R', 'F5'] },
     { id: 'hard-reload', title: 'Hard reload', group: 'Navigation', keys: ['Mod+Shift+R', 'Mod+F5'] },
     { id: 'home', title: 'New tab page', group: 'Navigation', keys: ['Alt+Home'] },
@@ -71,7 +71,8 @@
     // Ultima
     { id: 'toggle-sidebar', title: 'Compact sidebar', group: 'Ultima', keys: ['Mod+Shift+B'] },
     { id: 'toggle-tab-layout', title: 'Vertical / horizontal tabs', group: 'Ultima', keys: ['Alt+S'] },
-    { id: 'toggle-sidebar-hidden', title: 'Hide sidebar', group: 'Ultima', keys: ['Mod+Shift+S'] },
+    { id: 'toggle-sidebar-hidden', title: 'Hide sidebar', group: 'Ultima', keys: ['Alt+Left', 'Mod+Shift+S'] },
+    { id: 'toggle-sidepage', title: 'Side page', group: 'Ultima', keys: ['Alt+Right'] },
     { id: 'toggle-fullscreen', title: 'Full screen', group: 'Ultima', keys: ['F11'], macKeys: ['Ctrl+Mod+F'] },
     { id: 'customize-sidebar', title: 'Edit sidebar', group: 'Ultima', keys: [] },
     { id: 'toggle-bookmarks-bar', title: 'Waypoints bar', group: 'Ultima', keys: [] },

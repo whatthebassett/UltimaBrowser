@@ -48,6 +48,7 @@ body.welcoming #toasts { z-index: 10001; }
 
 /* ---------- the window's edge ---------- */
 .wc-drag { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 45; -webkit-app-region: drag; }
+body:not(.mac) .wc-drag { right: 138px; } /* the window's buttons, Ultima's own, sit in the corner over the welcome (styles.css) */
 .wc-top { position: absolute; top: 6px; right: 150px; z-index: 46; display: flex; align-items: center; gap: 6px; -webkit-app-region: no-drag; opacity: 0; transition: opacity 1s ease 0.4s; }
 body.mac .wc-top { right: 16px; }
 .wc:not(.phase-black):not(.phase-prologue) .wc-top { opacity: 1; }

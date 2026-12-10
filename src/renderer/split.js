@@ -270,7 +270,9 @@ function movePane(tab, dir) {
   arrangeSplit(tab.splitId, order);
 }
 
-// Dragging a pane by its grip: as the pointer passes the middle of a neighbor, they trade places (animated).
+// Dragging a pane by its grip: it lifts off as a card (its page in small) that follows the pointer, leaning into its
+// movement, while its place stays marked and dimmed; as the pointer passes the middle of a neighbor, they trade
+// places (animated). On release the card settles back into the pane.
 function startPaneDrag(tab, e) {
   const vp = $('#viewport');
   PANE.drag = tab.id;
@@ -278,7 +280,11 @@ function startPaneDrag(tab, e) {
   document.body.classList.add('pane-dragging');
   $(`.split-ctl[data-ctl="${tab.id}"]`)?.classList.add('dragging', 'show');
   $(`.split-frame[data-pane="${tab.id}"]`)?.classList.add('lifted');
+  const page = isInternal(tab.url) ? paneRootOf(tab) : tab.webview;
+  page?.classList.add('pane-held');
+  const card = paneCard(tab, e);
   const move = (ev) => {
+    card.move(ev);
     const order = splitTabs(tab.splitId);
     if (!order.includes(tab)) return;
     const area = vp.getBoundingClientRect();
@@ -302,6 +308,8 @@ function startPaneDrag(tab, e) {
   const up = () => {
     window.removeEventListener('pointermove', move, true);
     window.removeEventListener('pointerup', up, true);
+    card.drop();
+    page?.classList.remove('pane-held');
     PANE.drag = null;
     $$('webview').forEach((w) => { w.style.pointerEvents = ''; });
     document.body.classList.remove('pane-dragging');
@@ -310,6 +318,54 @@ function startPaneDrag(tab, e) {
   };
   window.addEventListener('pointermove', move, true);
   window.addEventListener('pointerup', up, true);
+}
+
+// The card for a pane being dragged: the tab's icon and title over a picture of its page, a third as wide as the
+// pane (180–300px), held by its head under the pointer.
+function paneCard(tab, e) {
+  const fr = ($(`.split-frame[data-pane="${tab.id}"]`) || $('#viewport')).getBoundingClientRect();
+  const w = Math.round(Math.max(180, Math.min(300, fr.width / 3)));
+  const shotH = Math.round(Math.max(90, Math.min(w * 0.75, (w * fr.height) / Math.max(1, fr.width))));
+  const el = h(`<div class="drag-card pane-card" aria-hidden="true">
+    <div class="pane-card-head">${favHtml(tab.favicon, tab.url, tab.title)}<span>${esc(tab.title || hostname(tab.url))}</span></div>
+    <div class="pane-card-shot" style="height:${shotH}px"></div></div>`);
+  el.style.width = `${w}px`;
+  document.body.append(el);
+  if (tab.webview && !isInternal(tab.url)) {
+    try {
+      window.ultima.pageSnapshot(tab.webview.getWebContentsId(), w * 2).then((src) => {
+        if (src && el.isConnected) $('.pane-card-shot', el).style.backgroundImage = `url("${src}")`;
+      }).catch(() => {});
+    } catch { /* not attached */ }
+  }
+  const d = { x: e.clientX, y: e.clientY, vx: 0, tilt: 0, t0: performance.now(), done: false };
+  const offX = w / 2;
+  const offY = 16;
+  const step = (now) => {
+    if (d.done) return;
+    const ease = 1 - (1 - Math.min(1, (now - d.t0) / 140)) ** 3;
+    d.tilt += (Math.max(-7, Math.min(7, d.vx * 0.55)) - d.tilt) * 0.2;
+    d.vx *= 0.85;
+    const x = Math.max(6, Math.min(innerWidth - w - 6, d.x - offX)); // kept inside the window
+    const y = Math.max(6, Math.min(innerHeight - el.offsetHeight - 6, d.y - offY));
+    el.style.transform = `translate(${x}px, ${y}px) rotate(${(d.tilt * ease).toFixed(2)}deg) scale(${0.9 + 0.1 * ease})`;
+    el.style.setProperty('--lift', ease.toFixed(3));
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  return {
+    move(ev) { d.vx = d.vx * 0.6 + (ev.clientX - d.x) * 0.4; d.x = ev.clientX; d.y = ev.clientY; },
+    // back into the pane's place, shrinking away
+    drop() {
+      d.done = true;
+      const r = $(`.split-frame[data-pane="${tab.id}"]`)?.getBoundingClientRect();
+      if (!r || reducedMotion()) { el.remove(); return; }
+      el.classList.add('settling');
+      el.style.transform = `translate(${r.left + r.width / 2 - offX}px, ${r.top + r.height / 3}px) rotate(0deg) scale(0.8)`;
+      el.style.opacity = '0';
+      setTimeout(() => el.remove(), 220);
+    },
+  };
 }
 
 // Where the visible panes are right now, in px from the page area's left edge.

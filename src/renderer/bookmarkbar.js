@@ -18,6 +18,7 @@ function bmFavicon(n) {
 async function refreshBookmarkBar() {
   BM.nodes = await window.ultima.bookmarkTree();
   renderBookmarkBar();
+  if (WGD.kind === 'bookmarks') renderWidget(WGD); // in the side page (widgets.js)
 }
 
 function bmItemHtml(n) {
@@ -37,7 +38,7 @@ function renderBookmarkBar() {
       : `<span class="bmb-empty">For quick access, place your Waypoints here on the Waypoints bar.</span>
          <button class="bmb-link" data-bmb="import" title="Copy the bookmarks bar of Chrome, Edge, Brave or Vivaldi">Import bookmarks now…</button>`}</div>
     <button class="bmb-item bmb-more" data-bmb="more" hidden title="More Waypoints">»</button>
-    ${bmChildren('other').length ? `<span class="bmb-sep"></span>${bmItemHtml({ ...bmNode('other'), title: 'Other Waypoints' }).replace('draggable="true"', '')}` : ''}`;
+    ${bmChildren('other').length ? `${bmItemHtml({ ...bmNode('other'), title: 'Other Waypoints' }).replace('draggable="true"', '')}` : ''}`;
   fitBookmarkBar();
 }
 
@@ -49,14 +50,17 @@ function fitBookmarkBar() {
   if (!box || !more) return;
   const items = $$('.bmb-item', box);
   items.forEach((el) => el.classList.remove('bmb-over'));
-  box.style.marginLeft = '';
+  box.style.marginLeft = box.style.marginRight = '';
   more.hidden = box.scrollWidth <= box.clientWidth + 1;
   if (more.hidden) {
-    // centered: a left margin as wide as "Other bookmarks" on the right centers the items on the whole bar (as much as fits)
+    // centered on the window, whatever is beside them (the sidebar's top row, which reads as part of the same strip,
+    // "Other Waypoints", the window's buttons): a margin on one side moves the middle of the items' box there (as far
+    // as they fit)
     if (document.body.classList.contains('bm-bar-center') && box.children.length) {
-      const right = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight) - box.getBoundingClientRect().right;
+      const b = box.getBoundingClientRect();
       const used = box.lastElementChild.getBoundingClientRect().right - box.firstElementChild.getBoundingClientRect().left;
-      box.style.marginLeft = `${Math.max(0, Math.min(right, box.clientWidth - used))}px`;
+      const shift = Math.min(Math.abs(document.documentElement.clientWidth - b.left - b.right), Math.max(0, box.clientWidth - used));
+      box.style[document.documentElement.clientWidth > b.left + b.right ? 'marginLeft' : 'marginRight'] = `${shift}px`;
     }
     return;
   }

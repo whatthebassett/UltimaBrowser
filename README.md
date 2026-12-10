@@ -21,33 +21,30 @@ Windows 10 and 11 &nbsp;·&nbsp; macOS on Apple Silicon &nbsp;·&nbsp; Free
 
 <br>
 
-## What's new in 0.6.5
+## What's new in 0.7.0
 
-Ultima now fills in your addresses and payment cards, and brings everything over from your password manager. 0.6.5 also fixes mouse scrolling setting off trackpad gestures. If you're already on Ultima, it updates itself next time you close it, or now from Settings → About.
+Meet the Side Page: a second page beside the one you're on, for your lists, your extensions or a whole website. The window gets cleaner too, with no header and your page as a rounded card. If you're already on Ultima, it updates itself next time you close it, or now from Settings → About.
 
-### Addresses and cards
+### The Side Page
 
-Ultima saves your addresses and cards and offers them at checkout, in the same menu as your logins.
+Press Alt+Right and it slides in beside your page. Press it again to tuck it away.
 
-- After you pay, Ultima offers to save the card or address you typed.
-- Cards are encrypted on your computer. The security code is never saved.
-- Manage them in Settings → Addresses and cards.
+- Keep Waypoints, History or Downloads open while you browse.
+- Press + to keep the site you're on open beside your tabs, like chat or music.
+- See all your extensions, and pin their buttons along the top. Extension side panels open here too.
+- It opens on whatever it showed last. Drag its edge to make it wider or narrower.
 
-### Import from password managers
+### A cleaner window
 
-Bring your logins, cards and addresses from Bitwarden, 1Password, LastPass, Dashlane, Proton Pass and more.
+The header is gone, and your page runs nearly to the top of the window. Point at the top edge and a thin strip slides down with your Waypoints and the window buttons. Zoom, passwords, translate and the rest now sit in the address bar.
 
-### Also improved
+### Also new
 
-- A Clear button beside New Tab closes the tabs below it, except the one you're on.
-- Turn trackpad gestures off, keep them to a trackpad, or use them with a mouse wheel too.
-- A half ring over the Downloads button fills as your downloads come in.
-- The Edit sidebar panel opens in the bottom left corner, beside the sidebar.
-
-### Fixed
-
-- Scrolling with a mouse no longer goes back or reloads the page when trackpad gestures are set to Trackpad only.
-- Ultima now runs on Chromium 156.0.8078.109, with its latest security fixes.
+- Alt+Left hides and shows the sidebar.
+- Each color in a theme has its own intensity, and one checkbox can set them all alike.
+- Right-click a page to pin its tab or add it to Essentials.
+- Back and Forward are now Ctrl+[ and Ctrl+] (Cmd on Mac). Your mouse's back and forward buttons still work.
+- Sign-ins that open in a new tab, like YouTube Studio's "Verify it's you", now finish.
 
 [Every release](https://github.com/whatthebassett/UltimaBrowser/releases)
 

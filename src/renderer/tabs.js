@@ -838,7 +838,7 @@ async function tabContextMenu(tab) {
     { id: 'rename', icon: 'edit', label: 'Rename tab…', shortcut: 'rename-tab' },
     ...(tab.name ? [{ id: 'rename-reset', label: `Use the page’s title (“${tab.title.length > 30 ? `${tab.title.slice(0, 30)}…` : tab.title}”)` }] : []),
     { type: 'separator' },
-    { id: 'essential', icon: 'star', label: tab.zone === 'essential' ? 'Remove from Essentials' : 'Add to Essentials', shortcut: 'essential-tab' },
+    { id: 'essential', icon: 'essential', label: tab.zone === 'essential' ? 'Remove from Essentials' : 'Add to Essentials', shortcut: 'essential-tab' },
     { id: 'pin', icon: 'pin', label: tab.zone === 'pinned' ? 'Unpin tab' : 'Pin tab', shortcut: 'pin-tab' },
     ...tabFolderMenuItems(tab),
     ...tabSplitMenuItems(tab),

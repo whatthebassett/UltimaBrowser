@@ -35,6 +35,7 @@ const SIDEBAR_BUTTONS = {
   shortcuts: { icon: 'keyboard', cmd: 'open-shortcuts', label: 'Keyboard shortcuts' },
   collapse: { icon: 'sidebar', cmd: 'toggle-sidebar', label: 'Compact sidebar' },
   'hide-sidebar': { icon: 'sidebar', cmd: 'toggle-sidebar-hidden', label: 'Hide sidebar' },
+  sidepage: { icon: 'sidebar', cmd: 'toggle-sidepage', label: 'Side page' },
   'tab-layout': { icon: 'tab', cmd: 'toggle-tab-layout', label: 'Vertical / horizontal tabs' },
   settings: { icon: 'settings', cmd: 'open-settings', label: 'Settings' },
 };

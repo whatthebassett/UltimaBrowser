@@ -318,7 +318,7 @@ function updateMock() {
   mock.dataset.mode = mockMode();
   mock.style.setProperty('--m-accent', B.settings.accent || '#8b5cf6');
   mock.style.setProperty('--m-on-accent', inkOn(B.settings.accent || '#8b5cf6'));
-  mock.style.setProperty('--m-space', themeBackground({ ...spaceTheme(sp), intensity: Math.max(60, spaceTheme(sp).intensity) }));
+  mock.style.setProperty('--m-space', themeBackground({ ...spaceTheme(sp), minIntensity: 60 }));
   wc$('.wcm-space-icon').textContent = sp.icon;
   wc$('.wcm-space-name').textContent = sp.name;
   wc$('.wcm-chips').innerHTML = B.spaces.slice(0, 4).map((s, i) => `<span class="${i ? '' : 'on'}">${s.icon}</span>`).join('');

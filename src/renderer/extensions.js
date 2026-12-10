@@ -3,6 +3,8 @@ const EXT = { list: [], popup: null, menu: null, panels: new Map() };
 const STORE_DETAIL = /^https:\/\/(?:chromewebstore\.google\.com\/detail|chrome\.google\.com\/webstore\/detail)\/(?:[^/]+\/)?([a-p]{32})/i;
 const STORE_HOME = 'https://chromewebstore.google.com/category/extensions';
 
+// where an extension's popup opens from: its pinned button, if it's on screen, else the address bar
+const extAnchor = (id) => [$(`#ext-actions [data-ext="${CSS.escape(id)}"]`)].find((b) => b?.getClientRects().length) || $('#urlbar');
 const storeIdOf = (url) => (url || '').match(STORE_DETAIL)?.[1]?.toLowerCase() || null;
 const extIcon = (ext, size = 18) => (ext.icon
   ? `<img class="ext-icon" src="${esc(ext.icon)}" width="${size}" height="${size}" alt="">`
@@ -12,10 +14,11 @@ async function refreshExtensions() {
   EXT.list = await window.ultima.listExtensions();
   renderExtActions();
   rerenderIfShowing('settings');
+  if (RB.view === 'extensions') renderRightPanel();
   if (EXT.menu) renderUrlMenu();
 }
 
-// ---------- toolbar ----------
+// ---------- pinned, along the top of the side page (rightbar.js) ----------
 function renderExtActions() {
   const box = $('#ext-actions');
   if (!box) return;
@@ -24,21 +27,24 @@ function renderExtActions() {
   updateStoreButton();
 }
 
-// "Add to Ultima" appears while you're on an extension's Chrome Web Store page
+// "Add to Ultima" appears in the address bar while you're on an extension's Chrome Web Store page
 function updateStoreButton() {
   const btn = $('#btn-cws');
   const id = storeIdOf(activeTab()?.url);
   const installed = id && EXT.list.some((e) => e.id === id);
   btn.hidden = !id;
   btn.disabled = Boolean(installed) || btn.classList.contains('busy');
-  if (!btn.classList.contains('busy')) btn.innerHTML = `${icon(installed ? 'check' : 'plus', 14)}${installed ? 'Added to Ultima' : 'Add to Ultima'}`;
+  btn.classList.toggle('done', Boolean(installed));
+  btn.title = installed ? 'Added to Ultima' : 'Add to Ultima';
+  if (!btn.classList.contains('busy')) btn.innerHTML = `${icon(installed ? 'check' : 'puzzle', 14)}<span>${installed ? 'Added' : 'Add'}</span>`;
+  if (RB.view === 'extensions') renderRightPanel();
 }
 
 async function installFromStore(input) {
   const btn = $('#btn-cws');
   btn.classList.add('busy');
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span>Adding…';
+  btn.innerHTML = '<span class="spinner"></span><span>Adding…</span>';
   try {
     const ext = await window.ultima.installExtensionFromStore(input);
     toast(ext.error ? `${ext.name} was added but couldn’t start: ${ext.error}` : `Added ${ext.name}`, { label: 'Manage', run: () => runCommand('open-extensions') });
@@ -172,6 +178,12 @@ async function openExtension(ext, anchor, popout = null) {
   function place() {
     const a = anchor.getBoundingClientRect();
     const r = wrap.getBoundingClientRect();
+    if (anchor.closest('#rightbar')) {
+      // from the side page: out to its left, level with the button
+      wrap.style.left = `${Math.max(6, a.left - r.width - 8)}px`;
+      wrap.style.top = `${Math.max(6, Math.min(a.top, window.innerHeight - r.height - 6))}px`;
+      return;
+    }
     // anchors on the left (the address bar) open rightwards; toolbar buttons open leftwards
     const left = a.left < window.innerWidth / 2 ? a.left : a.right - r.width;
     wrap.style.left = `${Math.max(6, Math.min(left, window.innerWidth - r.width - 6))}px`;
@@ -217,7 +229,12 @@ async function openSidePanel({ id, path, tabId = null }) {
     panel.wv.src = src;
   }
   panel.at = Date.now();
-  updateSidePanel();
+  updateSidePanel(true);
+}
+// the one showing, closed from the side page (rightbar.js)
+function closeShownSidePanel() {
+  const shown = [...EXT.panels.entries()].find(([, p]) => !p.wv.classList.contains('hidden'));
+  if (shown) closeSidePanel(shown[0]);
 }
 function closeSidePanel(key) {
   const panel = EXT.panels.get(key);
@@ -227,7 +244,9 @@ function closeSidePanel(key) {
   panel.wv.remove();
   updateSidePanel();
 }
-function updateSidePanel() {
+// It shows in the side page (rightbar.js): opened just now (`opened`), it takes the panel over; otherwise
+// it comes back there when the panel is free.
+function updateSidePanel(opened = false) {
   const box = $('#ext-panel');
   if (!box) return;
   const wcOf = (t) => { try { return ready(t) ? t.webview.getWebContentsId() : null; } catch { return null; } };
@@ -240,7 +259,8 @@ function updateSidePanel() {
   for (const p of panels) p.wv.classList.toggle('hidden', p !== shown);
   box.hidden = !shown;
   $('.ext-panel-head', box)?.remove();
-  if (!shown) return;
+  if (!shown) { if (RB.view === 'ext-side') closeRightPanel(); return; }
+  if (opened || !RB.view) openRightPanel('ext-side');
   const ext = EXT.list.find((x) => x.id === shown.id);
   const head = h(`<div class="ext-panel-head">${ext ? extIcon(ext, 16) : ''}<span class="ext-panel-name">${esc(ext?.name || '')}</span>
     <button class="icon-btn" title="Close side panel">${icon('close', 14)}</button></div>`);
@@ -311,7 +331,7 @@ function renderUrlMenu() {
     ${exts.length ? `<div class="um-head">Extensions</div><div class="um-list">${exts.map((e) => `
       <div class="um-ext ${e.error ? 'broken' : ''}" data-ext="${esc(e.id)}" title="${esc(e.error || e.name)}">
         ${extIcon(e, 18)}<span class="um-name">${esc(e.name)}</span>
-        <button class="icon-btn um-pin ${e.pinned ? 'on' : ''}" data-pin="${esc(e.id)}" title="${e.pinned ? 'Unpin from toolbar' : 'Pin to toolbar'}">${icon('pin', 14)}</button>
+        <button class="icon-btn um-pin ${e.pinned ? 'on' : ''}" data-pin="${esc(e.id)}" title="${e.pinned ? 'Unpin from side page' : 'Pin to side page'}">${icon('pin', 14)}</button>
       </div>`).join('')}</div>` : ''}
     <button class="um-link" data-act="store">${icon('external', 14)} Get extensions from the Chrome Web Store</button>`;
 }
@@ -354,7 +374,7 @@ function initExtensionsUi() {
     const choice = await showMenu([
       ...own.items, ...(own.items.length ? [{ type: 'separator' }] : []),
       { id: 'open', label: ext.popup ? 'Open' : 'Options', icon: 'external', enabled: Boolean(ext.popup || ext.optionsPage) },
-      { id: 'unpin', label: 'Unpin from toolbar', icon: 'pin' },
+      { id: 'unpin', label: 'Unpin from sidebar', icon: 'pin' },
       { id: 'manage', label: 'Manage extensions', icon: 'puzzle', shortcut: 'open-extensions' },
     ]);
     if (choice && /^x\d+$/.test(choice)) { window.ultima.chooseExtensionActionMenu({ token: own.token, id: choice }); return; }
@@ -366,7 +386,7 @@ function initExtensionsUi() {
   // clicks anywhere else close the menu and popup
   document.addEventListener('mousedown', (e) => {
     if (EXT.menu && !EXT.menu.contains(e.target) && !e.target.closest('#btn-url-menu, #btn-shield, .ctx-layer, .dd-layer, .dlg-backdrop')) closeUrlMenu();
-    if (EXT.popup && !EXT.popup.contains(e.target) && !e.target.closest('.ext-btn, .um-ext')) closeExtensionPopup();
+    if (EXT.popup && !EXT.popup.contains(e.target) && !e.target.closest('.ext-btn, .um-ext, .rb-ext-row')) closeExtensionPopup();
   }, true);
   window.ultima.on('extensions-changed', refreshExtensions);
   // The extension's background restarted under an open popup (Bitwarden does this, e.g. on lock): the popup's
@@ -389,14 +409,14 @@ function initExtensionsUi() {
   window.ultima.on('ext-open-popout', ({ id, path, width, height }) => {
     const ext = EXT.list.find((x) => x.id === id);
     if (!ext) return;
-    const anchor = $(`#ext-actions [data-ext="${CSS.escape(id)}"]`) || $('#urlbar');
+    const anchor = extAnchor(id);
     openExtension(ext, anchor, { path, width, height });
   });
   window.ultima.on('ext-close-popout', () => { if (EXT.popup?.dataset.popout) closeExtensionPopup(); });
   // an extension's "activate" shortcut (chrome.commands' _execute_action): what its toolbar button does
   window.ultima.on('ext-command', ({ id }) => {
     const ext = EXT.list.find((x) => x.id === id);
-    if (ext) openExtension(ext, $(`#ext-actions [data-ext="${CSS.escape(id)}"]`) || $('#urlbar'));
+    if (ext) openExtension(ext, extAnchor(id));
   });
   // an extension opening or closing its side panel (sidePanel.open / close, or its toolbar button)
   window.ultima.on('ext-side-panel', ({ id, path, tabId, open }) => {

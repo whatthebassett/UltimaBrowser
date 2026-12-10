@@ -22,8 +22,12 @@
       <div id="urlbar" class="urlbar" role="button" tabindex="0" data-cmd="edit-url" data-label="Search or enter address">
         <span class="url-loader" aria-hidden="true"></span>
         <span class="url-icon"></span><span class="url-text"></span>
+        <button class="url-shield url-tool cws-tool" id="btn-cws" hidden></button><!-- "Add to Ultima" on a Chrome Web Store page (extensions.js) -->
+        <button class="url-shield url-tool url-zoom" id="zoom-pill" data-label="Reset zoom" hidden></button>
+        <button class="url-shield url-tool" id="btn-key" data-cmd="fill-login" data-label="Fill saved login" hidden></button>
         <button class="url-shield url-tool" id="btn-translate" hidden></button><!-- translation (translate.js) -->
         <button class="url-shield url-tool" id="btn-reader" hidden></button><!-- Reader view (reader.js) -->
+        <button class="url-shield url-tool" id="btn-star" data-cmd="bookmark" data-label="Add this page to Waypoints" hidden></button>
         <button class="url-shield" id="btn-shield" hidden></button>
         <button class="url-menu-btn" id="btn-url-menu" data-cmd="url-menu" data-label="Site settings, history, downloads and extensions"></button>
       </div>
@@ -50,19 +54,7 @@
     </aside>
 
     <main id="content">
-      <header id="topbar" class="drag">
-        <div class="page-title"><span class="pt-text" id="page-title"></span><span class="pt-brand" id="brand"></span></div>
-        <div class="top-actions no-drag">
-          <button class="pill cws-pill" id="btn-cws" hidden></button>
-          <div id="ext-actions" class="ext-actions"></div>
-          <button class="pill" id="zoom-pill" hidden></button>
-          <button class="icon-btn" id="btn-key" data-cmd="fill-login" data-label="Fill saved login" hidden></button>
-          <button class="icon-btn" id="btn-star" data-cmd="bookmark" data-label="Add this page to Waypoints"></button>
-          <button class="icon-btn" id="btn-find" data-cmd="find" data-label="Find in page"></button>
-        </div>
-      </header>
-      <nav id="bookmark-bar" class="bookmark-bar instant" aria-label="Waypoints bar"></nav>
-      <div id="page-row"><!-- the page, and an extension's side panel beside it (extensions.js) -->
+      <div id="page-row"><!-- the page, and the side page beside it (rightbar.js) -->
         <div id="viewport">
           <div id="load-line" class="load-line" aria-hidden="true"><i></i></div><!-- the loading animation as a line (Settings → Address bar) -->
           <div id="internal" class="internal" hidden></div>
@@ -75,8 +67,32 @@
           </div>
           <div id="status" class="status" hidden></div>
         </div>
-        <aside id="ext-panel" class="ext-panel" aria-label="Extension side panel" hidden></aside>
+        <aside id="rightbar" aria-label="Side page">
+          <section id="rb-panel" class="rb-panel" hidden><!-- the side page (rightbar.js): Waypoints, History, extensions, web pages… -->
+            <div class="rb-resizer"></div>
+            <nav class="sp-tabs" aria-label="Side page">
+              <div class="sp-sections"></div>
+              <div id="ext-actions" class="ext-actions"></div><!-- pinned extensions (extensions.js) -->
+              <div id="rb-webs" class="rb-webs"></div>
+              <button class="icon-btn" id="rb-add-web" title="Add this site to the side page"></button>
+              <span class="sp-fill"></span>
+              <button class="icon-btn" id="rb-close" data-rb="close" title="Close"></button>
+            </nav>
+            <div class="rb-head"></div>
+            <div class="rb-body">
+              <aside id="ext-panel" class="ext-panel" aria-label="Extension side panel" hidden></aside><!-- (extensions.js) -->
+            </div>
+          </section>
+        </aside>
       </div>
+      <!-- No top bar: this strip slides down over the page from the window's top edge, with the Waypoints bar and the
+           window's buttons (topbar.js). With horizontal tabs it's the Waypoints bar's row under the toolbar. -->
+      <header id="topbar" class="drag">
+        <nav id="bookmark-bar" class="bookmark-bar instant" aria-label="Waypoints bar"></nav>
+        <div class="tb-grip" aria-hidden="true"></div>
+        <div id="win-buttons" class="win-buttons" hidden></div><!-- (wincontrols.js) -->
+      </header>
+      <div id="top-hotzone"></div><!-- the top edge, where the top strip slides down -->
     </main>
   </div>
   <div id="sb-hotzone"></div><!-- the left edge, where a hidden sidebar slides in -->
@@ -127,6 +143,8 @@
   <script src="sidebarbuttons.js"></script>
   <script src="sidebaredit.js"></script>
   <script src="sidebarhide.js"></script>
+  <script src="topbar.js"></script>
+  <script src="rightbar.js"></script>
   <script src="tablayout.js"></script>
   <script src="widgets.js"></script>
   <script src="tabhistory.js"></script>

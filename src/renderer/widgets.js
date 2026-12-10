@@ -3,6 +3,8 @@
 // link to the full page. Settings → Appearance can make the buttons open the pages instead (widgetOpen: 'page'); the
 // shortcuts (Ctrl+Shift+O, Ctrl+H, Ctrl+J) and the Control Palette always open the pages.
 const WG = { panel: null, kind: null, folder: 'bar', query: '', seq: 0 };
+// the same lists in the side page (rightbar.js), open beside a dropdown
+const WGD = { panel: null, kind: null, folder: 'bar', query: '', seq: 0, docked: true };
 const WIDGETS = { bookmarks: 'Waypoints', history: 'History', downloads: 'Downloads' };
 const widgetDropdowns = () => B.settings.widgetOpen !== 'page';
 
@@ -40,43 +42,67 @@ function toggleWidget(kind) {
   WG.kind = kind;
   WG.query = '';
   WG.folder = 'bar';
+  document.body.append(buildWidget(kind, WG));
+  renderWidget();
+}
+
+// In the side page: stays open as you use it (closed from the panel, or by opening something else there)
+function openDockedWidget(kind, host) {
+  closeDockedWidget();
+  Object.assign(WGD, { kind, query: '', folder: 'bar' });
+  host.append(buildWidget(kind, WGD));
+  renderWidget(WGD);
+}
+
+function closeDockedWidget() {
+  WGD.panel?.remove();
+  WGD.panel = null;
+  WGD.kind = null;
+}
+
+function buildWidget(kind, st) {
   const icons = { bookmarks: 'bookmark', history: 'history', downloads: 'download' };
   const searchable = kind !== 'downloads';
-  const el = h(`<div class="tab-history widget-panel" role="dialog" aria-label="${WIDGETS[kind]}" tabindex="-1" data-widget="${kind}">
+  const el = h(`<div class="tab-history widget-panel${st.docked ? ' docked' : ''}" role="${st.docked ? 'region' : 'dialog'}" aria-label="${WIDGETS[kind]}" tabindex="-1" data-widget="${kind}">
     <div class="th-top"><span class="th-title">${icon(icons[kind], 16)} ${WIDGETS[kind]}<span class="wg-top-acts"></span></span>
       ${searchable ? `<label class="th-search">${icon('search', 14)}<input placeholder="Search ${kind === 'bookmarks' ? 'Waypoints' : 'history'}" spellcheck="false"></label>` : ''}</div>
     <div class="th-list wg-list"></div>
     <div class="wg-foot"></div></div>`);
-  document.body.append(el);
-  WG.panel = el;
+  st.panel = el;
   const q = $('input', el);
   if (q) {
-    q.addEventListener('input', debounce(() => { WG.query = q.value.trim(); renderWidget(); }, 100));
-    q.focus();
-  } else el.focus();
-  el.addEventListener('keydown', (e) => { if (matchesKey(e, 'popover.close')) { e.preventDefault(); e.stopPropagation(); closeWidget(); } });
-  el.addEventListener('click', onWidgetClick);
-  el.addEventListener('auxclick', (e) => { if (e.button === 1) onWidgetClick(e); }); // middle-click: in a new tab
-  renderWidget();
+    q.addEventListener('input', debounce(() => { st.query = q.value.trim(); renderWidget(st); }, 100));
+    if (!st.docked) q.focus();
+  } else if (!st.docked) el.focus();
+  el.addEventListener('keydown', (e) => {
+    if (!matchesKey(e, 'popover.close')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (st.docked) closeRightPanel(); else closeWidget();
+  });
+  el.addEventListener('click', (e) => onWidgetClick(e, st));
+  el.addEventListener('auxclick', (e) => { if (e.button === 1) onWidgetClick(e, st); }); // middle-click: in a new tab
+  return el;
 }
 
 function widgetButton() { return WG.kind && document.getElementById(sidebarButtonId(WG.kind)); }
 
-async function renderWidget() {
-  const panel = WG.panel;
+async function renderWidget(st = WG) {
+  const panel = st.panel;
   if (!panel) return;
-  const seq = ++WG.seq;
+  const seq = ++st.seq;
   const list = $('.wg-list', panel);
   let body = '';
   let foot = '';
   let acts = '';
-  if (WG.kind === 'bookmarks') ({ body, foot, acts } = bookmarksWidget());
-  else if (WG.kind === 'history') ({ body, foot } = await historyWidget());
+  if (st.kind === 'bookmarks') ({ body, foot, acts } = bookmarksWidget(st));
+  else if (st.kind === 'history') ({ body, foot } = await historyWidget(st));
   else ({ body, foot, acts } = downloadsWidget());
-  if (seq !== WG.seq || WG.panel !== panel) return; // a newer render (or another panel) took over meanwhile
+  if (seq !== st.seq || st.panel !== panel) return; // a newer render (or another panel) took over meanwhile
   list.innerHTML = body;
   $('.wg-foot', panel).innerHTML = foot;
   $('.wg-top-acts', panel).innerHTML = acts;
+  if (st.docked) return;
   const btn = widgetButton();
   if (btn?.getClientRects().length) placeByButton(panel, btn);
 }
@@ -85,19 +111,19 @@ const wgRow = (attrs, lead, name, sub, tail = '') => `<button class="th-page wg-
 const wgHead = (text) => `<div class="wg-head">${esc(text)}</div>`;
 
 // ---------- Waypoints ----------
-function bookmarksWidget() {
+function bookmarksWidget(st) {
   const tab = activeTab();
   const saved = tab && !isInternal(tab.url) && BM.nodes.some((n) => n.type === 'url' && n.url === tab.url);
   const acts = tab && !isInternal(tab.url)
     ? `<button class="icon-btn ${saved ? 'on' : ''}" data-wg="star" title="${saved ? 'Edit this page’s Waypoint' : 'Add this page to Waypoints'}">${icon('star', 15).replace('fill="none"', saved ? 'fill="currentColor"' : 'fill="none"')}</button>` : '';
   const foot = '<button class="wg-link" data-wg="page">Open Waypoints</button>';
   const urlRow = (n) => wgRow(`data-bm="${esc(n.id)}" title="${esc(`${n.title || n.url}\n${n.url}`)}"`, favHtml(bmFavicon(n), n.url, n.title), n.title || n.url, hostname(n.url));
-  const words = WG.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = st.query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length) {
     const hits = BM.nodes.filter((n) => n.type === 'url' && words.every((w) => `${n.title} ${n.url}`.toLowerCase().includes(w))).slice(0, 60);
     return { acts, foot, body: hits.length ? hits.map(urlRow).join('') : '<div class="th-note">No Waypoint matches</div>' };
   }
-  const here = bmNode(WG.folder) || bmNode('bar');
+  const here = bmNode(st.folder) || bmNode('bar');
   const kids = bmChildren(here.id);
   const folderRow = (f) => wgRow(`data-folder-open="${esc(f.id)}"`, `<span class="wg-icon">${icon('folder', 15)}</span>`, f.title, `${bmChildren(f.id).length}`, `<span class="wg-chev">${icon('forward', 12)}</span>`);
   let body = '';
@@ -115,8 +141,8 @@ function bookmarksWidget() {
 }
 
 // ---------- History ----------
-async function historyWidget() {
-  const words = WG.query;
+async function historyWidget(st) {
+  const words = st.query;
   const { items } = await window.ultima.listHistory({ query: words, limit: words ? 60 : 40 });
   let body = '';
   // the tabs you closed, newest first (reopening one brings it back where it was)
@@ -161,31 +187,33 @@ function downloadsWidget() {
 
 // ---------- clicks ----------
 // a page opens in the tab you're on; Ctrl/Cmd+click or a middle click opens it in a new tab
-function widgetOpen(url, e, title = '') {
+function widgetOpen(url, e, title = '', st = WG) {
   const newTab = e.ctrlKey || e.metaKey || e.button === 1;
-  closeWidget();
+  if (!st.docked) closeWidget();
   if (!newTab && activeTab()) navigate(activeTab(), url);
   else createTab({ url, title, activate: !e.shiftKey && e.button !== 1 });
 }
 
-async function onWidgetClick(e) {
+async function onWidgetClick(e, st = WG) {
   const t = e.target.closest('button, .wg-dl');
   if (!t) return;
   const d = t.dataset;
-  if (d.wg === 'page') { const kind = WG.kind; closeWidget(); runCommand({ bookmarks: 'open-bookmarks', history: 'open-history', downloads: 'open-downloads' }[kind]); return; }
-  if (d.wg === 'star') { closeWidget(); bookmarkPage(); return; } // the Waypoint popup takes it from here
+  const done = () => { if (!st.docked) closeWidget(); };
+  if (d.wg === 'close') { closeRightPanel(); return; }
+  if (d.wg === 'page') { const { kind } = st; done(); runCommand({ bookmarks: 'open-bookmarks', history: 'open-history', downloads: 'open-downloads' }[kind]); return; }
+  if (d.wg === 'star') { done(); bookmarkPage(); return; } // the Waypoint popup takes it from here
   if (d.wg === 'clear-dl') {
     await window.ultima.clearDownloads();
     for (const [id, x] of B.downloads) if (x.state !== 'progressing') B.downloads.delete(id);
-    renderWidget();
+    renderWidget(st);
     return;
   }
-  if (d.folderOpen) { WG.folder = d.folderOpen; renderWidget(); return; }
-  if (d.bm) { const n = bmNode(d.bm); if (n) widgetOpen(n.url, e, n.title); return; }
-  if (d.url) { widgetOpen(d.url, e); return; }
+  if (d.folderOpen) { st.folder = d.folderOpen; renderWidget(st); return; }
+  if (d.bm) { const n = bmNode(d.bm); if (n) widgetOpen(n.url, e, n.title, st); return; }
+  if (d.url) { widgetOpen(d.url, e, '', st); return; }
   if (d.closed) {
     const [c] = B.closed.splice(Number(d.closed), 1);
-    closeWidget();
+    if (st.docked) renderWidget(st); else closeWidget();
     if (c) createTab({ url: c.url, title: c.title, name: c.name, favicon: c.favicon, zone: c.zone, homeUrl: c.homeUrl, homeTitle: c.homeTitle, homeFavicon: c.homeFavicon, index: c.index, spaceId: c.spaceId, folderId: c.folderId, essentialsOf: c.essentialsOf });
     return;
   }

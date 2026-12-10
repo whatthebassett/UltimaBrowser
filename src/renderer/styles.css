@@ -54,8 +54,6 @@
 /* Mica (Windows 11) / vibrancy (macOS) shows through wherever the UI is transparent. */
 body.glass { --chrome: transparent; }
 html:has(body.glass), body.glass { background: transparent; }
-/* With Acrylic the sidebar is the see-through pane; the rest of the frame is frosted more heavily. */
-body.acrylic #content { background: color-mix(in srgb, var(--chrome-solid) 78%, transparent); }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--chrome); color: var(--text); }
@@ -98,12 +96,13 @@ body.welcoming #win-glyphs { color: #e8e4ff; }
   background-color: var(--glass);
   background-image: var(--space-bg);
   background-attachment: fixed;
-  box-shadow: inset -1px 0 0 var(--glass-edge);
 }
 /* the sidebar style also goes with a tab dragged out of it, or fading away as it closes */
 #sidebar, .drag-card, .tab-ghost { font-family: var(--sb-font); font-size: var(--sb-text); }
 .sb-head { min-height: var(--topbar-h); display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 5px 6px; flex: none; box-sizing: border-box; }
 body.mac .sb-head { padding-left: 76px; }
+/* as tall as the strip that drops down beside it (#topbar), its buttons level with the Waypoints: one band across the top */
+body:not(.mac, .htabs, .collapsed) .sb-head { min-height: var(--strip-h); padding-block: calc((var(--strip-h) - 30px) / 2); }
 /* the emblem is a deep purple: a faint lavender halo keeps it legible on dark glass */
 .logo { filter: drop-shadow(0 0 2px rgba(196, 170, 255, 0.55)); user-select: none; }
 :root[data-theme="light"] .logo:not(.s-about-logo) { filter: none; }
@@ -411,43 +410,134 @@ body.sb-hidden.sb-peek #sidebar {
 /* Nothing drags the window while it's out: the page's top bar under it would otherwise (a window drag area takes the
    pointer whatever is drawn over it), so pointing at the sidebar's top buttons put it away and pressing one moved the
    window. Its own top strip doesn't either, so the gaps between those buttons don't put it away. */
-body.sb-hidden.sb-peek #topbar, body.sb-hidden #sidebar .sb-head { -webkit-app-region: no-drag; }
+body.sb-hidden #sidebar .sb-head { -webkit-app-region: no-drag; }
 body.fullscreen #sb-hotzone { display: none !important; }
 @media (prefers-reduced-motion: reduce) { body.sb-hidden #sidebar { transition: none; } }
 
 /* ---------- content ---------- */
-#content { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-/* the page title sits in the middle of the toolbar (the same padding both sides keeps it truly centered: the right
-   side's is room for the window buttons); a long title is cut short rather than pushed off center */
+#content {
+  position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0;
+  background-color: var(--glass); background-image: var(--space-bg); background-attachment: fixed; /* as the sidebar */
+}
+/* No top bar: the page runs nearly to the window's top edge. Pointing at the sliver above it opens the sliver into this
+   strip (topbar.js), with the Waypoints bar and the window's buttons; its blank space moves the window. The page and
+   the side page slide down to make room (body.top-peek #page-row) and the strip has no background of its own,
+   so it's the frame round the page widening, not a bar laid over it. Up, it's out of the way and out of reach (no
+   window-drag area either, which would take the pointer from the page). */
 #topbar {
-  position: relative; background-image: var(--space-bg); background-attachment: fixed; height: var(--topbar-h); flex: none;
-  display: grid; grid-template-columns: 1fr fit-content(55%) 1fr; align-items: center; gap: 8px; padding: 0 150px;
+  position: absolute; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: stretch;
+  height: var(--strip-h); padding-bottom: var(--page-top);
+  transform: translateY(calc(var(--page-top) - var(--strip-h))); visibility: hidden;
+  transition: transform var(--strip-out), visibility 0s linear 0.18s;
 }
-body.mac #topbar { padding: 0 8px; }
-body.mac.sb-hidden:not(.fullscreen) #topbar { padding-left: 80px; } /* clear of the window buttons */
-/* the page's title, in a badge of the bar's glass (hidden on built-in pages, which have none) */
-.page-title {
-  grid-column: 2; justify-self: center; display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 4px 14px; border-radius: 999px;
-  background: var(--glass-chip); box-shadow: inset 0 0 0 1px var(--glass-edge), 0 1px 3px rgba(0, 0, 0, 0.12);
-  color: var(--text); font-size: 12.5px; font-weight: 650; line-height: 1.3; white-space: nowrap;
-}
-/* the page's title is cut short; " - ULTIMA" with the logo always shows after it (alone on built-in pages) */
-.pt-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.pt-text:empty, .pt-text:empty + .pt-brand .pt-sep { display: none; }
-.pt-brand { display: flex; align-items: center; gap: 6px; flex: none; letter-spacing: 0.6px; }
-.pt-brand .logo { width: 14px; height: 14px; flex: none; }
-.pt-sep { letter-spacing: 0; opacity: 0.7; }
-.top-actions { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 2px; }
-.pill { height: 24px; padding: 0 10px; border-radius: 12px; background: var(--accent-soft); color: var(--text); font-size: 12px; }
+#app { --strip-h: calc(30px + var(--page-top)); --strip-in: 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); --strip-out: 0.18s cubic-bezier(0.4, 0, 1, 1); }
+#content { overflow: clip; } /* the bottom of the page, while it's down */
+#page-row { transition: transform var(--strip-out); }
+body.top-peek:not(.htabs) #page-row { transform: translateY(calc(var(--strip-h) - var(--page-top))); transition: transform var(--strip-in); }
+body.top-peek #topbar { transform: none; visibility: visible; transition: transform var(--strip-in), visibility 0s; }
+body:not(.top-peek):not(.htabs) :is(#topbar, #topbar *) { -webkit-app-region: no-drag !important; }
+body.mac.sb-hidden:not(.fullscreen) #topbar { padding-left: 80px; } /* clear of the Mac's window buttons */
+#topbar .tb-grip { flex: 1 0 24px; }
+body:not(.htabs) #topbar .bookmark-bar { flex: 1 1 auto; height: auto; min-width: 0; padding-bottom: 0; background: none; transition: none;
+  margin-bottom: calc(-1 * var(--page-top)); } /* down over the sliver at the strip's foot: the Waypoints sit in the middle of all the strip shows */
+body:not(.htabs) #topbar .bookmark-bar::before { display: none; }
+body:not(.htabs):not(.bm-bar-on) #topbar .bookmark-bar { flex: 0 0 0; padding: 0; }
+body.bm-bar-on #topbar .tb-grip { flex: 0 0 6px; } /* the bar takes the width, Other Waypoints next to the window's buttons */
+body.htabs :is(#topbar, #topbar *) { -webkit-app-region: no-drag; }
+/* the thin strip along the top edge that notices the pointer (the top of a window that isn't maximized is Windows'
+   for resizing: main.js tells topbar.js about the pointer there) */
+#top-hotzone { position: absolute; top: 0; left: 0; right: 0; height: 5px; z-index: 29; -webkit-app-region: no-drag; }
+body:is(.htabs, .top-peek, .fullscreen) #top-hotzone { display: none; }
 
+/* the window's buttons (not on a Mac: wincontrols.js), at the strip's right end */
+.win-buttons { display: flex; flex: none; align-self: stretch; color: var(--text); }
+.wb-btn { width: 46px; display: grid; place-items: center; color: inherit; transition: background 0.12s, color 0.12s; }
+.wb-btn .wg-ic { fill: none; stroke: currentColor; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
+.wb-btn:hover { background: var(--hover); }
+.wb-btn:active { background: var(--active); }
+.wb-btn.wb-close:hover { background: #c42b1c; color: #fff; }
+.wb-btn.wb-close:active { background: #b22a1c; color: #fff; }
+.win-buttons.blurred { color: var(--text-3); }
+#topbar .win-buttons:not(.blurred) { color: var(--text-2); } /* the same grey as the sidebar's buttons beside them */
+#topbar .wb-btn:not(.wb-close):hover { color: var(--text); }
+#topbar .win-buttons { margin-bottom: calc(-1 * var(--page-top)); } /* as tall as the strip shows, level with the Waypoints */
+/* over the welcome (welcome.css leaves them the corner) */
+body.welcoming .win-buttons { position: fixed; top: 0; right: 0; height: 40px; z-index: 10002; color: #e8e4ff; }
+body.welcoming:not(.htabs) #topbar { z-index: auto; min-height: 0; height: 0; padding: 0; transform: none; visibility: visible; transition: none; box-shadow: none; background: none; }
+body.welcoming #topbar > :not(.win-buttons), body.welcoming #topbar::before { display: none; }
+
+/* The page is a card with rounded corners, set in from the window's edges. The sidebars' own padding makes the gap on
+   their side; elsewhere it's --page-gap (a thinner sliver along the top). The gaps look like the sidebar and move the
+   window. */
+#app { --page-gap: 8px; --page-top: 6px; --page-radius: 10px; --page-l: 0px; --page-r: var(--page-gap); }
+body:is(.sb-hidden, .htabs) #app { --page-l: var(--page-gap); }
+body.htabs #app { --page-top: 0px; }
 #viewport {
-  /* flush with the sidebar and the window's right and bottom edges; only the top edge (under the toolbar) gets a shadow */
-  position: relative; flex: 1; overflow: hidden; background: var(--surface);
-  box-shadow: var(--shadow); clip-path: inset(-80px 0 0 0);
+  position: relative; flex: 1; overflow: hidden;
+  margin: var(--page-top) var(--page-r) var(--page-gap) var(--page-l);
+  border-radius: var(--page-radius); clip-path: inset(0 round var(--page-radius));
+  -webkit-app-region: no-drag;
 }
-#viewport webview { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
-#page-row { flex: 1; display: flex; min-height: 0; }
-.ext-panel { width: 400px; flex: none; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); }
+#viewport webview { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* Under the page: white, as a page with no background of its own expects (dimmed and inverted along with it), and the
+   frame's color with no page open. It stops short of the rounded edge: drawn right up to it, it would show through the
+   blended pixels of the corners as a pale fringe. */
+#viewport::before { content: ""; position: absolute; inset: 1px; border-radius: calc(var(--page-radius) - 1px); background: var(--surface); }
+#viewport:has(> webview:not(.hidden, .glance-view))::before { background: #fff; filter: var(--page-filter, none); }
+body:is(.fullscreen, .immersive) #viewport::before { inset: 0; border-radius: 0; }
+#page-row {
+  position: relative; flex: 1; display: flex; min-height: 0;
+  -webkit-app-region: drag;
+}
+body:is(.sb-editing, .tab-dragging, .card-dragging, .split-resizing, .rb-resizing) #page-row { -webkit-app-region: no-drag; }
+
+/* ---------- the side page (rightbar.js): a card beside the page, with a row of tabs along its top ---------- */
+#rightbar { position: relative; flex: none; display: flex; min-height: 0; }
+.sp-tabs {
+  display: flex; align-items: center; gap: 2px; flex: none; padding: 6px 6px 5px; border-bottom: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none;
+}
+.sp-tabs::-webkit-scrollbar { display: none; }
+.sp-sections, .rb-webs, .sp-tabs .ext-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.rb-webs:empty, .sp-tabs .ext-actions:empty { display: none; }
+/* a line between the groups: the sections, your pinned extensions, your web pages */
+.sp-tabs .ext-actions::before, .rb-webs::before { content: ""; width: 1px; height: 18px; margin: 0 4px; background: var(--border); flex: none; }
+.sp-tabs .icon-btn { width: 30px; height: 30px; flex: none; }
+.sp-tabs .icon-btn.rb-on { color: var(--accent); background: var(--accent-soft); }
+.sp-fill { flex: 1 0 4px; }
+.rb-web .fav, .rb-web .fav-letter { width: 18px; height: 18px; }
+.private-window .rb-webs, .private-window #rb-add-web { display: none !important; }
+
+/* as wide as you drag it; the page's own margin is the gap between them */
+.rb-panel {
+  position: relative; width: var(--rb-w, 360px); flex: none; display: flex; flex-direction: column; min-height: 0;
+  margin: var(--page-top) var(--page-gap) var(--page-gap) 0; border-radius: var(--page-radius); background: var(--surface);
+  -webkit-app-region: no-drag;
+}
+.rb-panel[hidden] { display: none; }
+/* while it slides in or out it lies over the page (rightbar.js: sideMotion), so the page isn't resized every frame */
+.rb-panel.rb-floating { position: absolute; top: 0; bottom: 0; right: 0; z-index: 5; will-change: transform; box-shadow: -8px 0 24px rgba(0, 0, 0, 0.22); }
+.rb-resizer { position: absolute; top: 0; bottom: 0; left: calc(-1 * var(--page-gap)); width: calc(var(--page-gap) + 4px); z-index: 3; cursor: ew-resize; -webkit-app-region: no-drag; }
+body.rb-resizing, body.rb-resizing * { cursor: ew-resize !important; user-select: none; }
+.rb-head { display: flex; align-items: center; gap: 4px; flex: none; min-height: 40px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); }
+.rb-head:empty { display: none; }
+.rb-lead { display: grid; flex: none; margin-right: 4px; }
+.rb-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
+.rb-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; clip-path: inset(0 round 0 0 var(--page-radius) var(--page-radius)); }
+.rb-body > webview { position: relative; flex: 1; border: 0; } /* (over the white under it) */
+.rb-body:has(> webview:not(.hidden))::before { content: ""; position: absolute; inset: 0 1px 1px; border-radius: 0 0 calc(var(--page-radius) - 1px) calc(var(--page-radius) - 1px); background: #fff; } /* as #viewport::before */
+.rb-body > webview.hidden { display: none; }
+.rb-panel:not([data-view="ext-side"]) #ext-panel { display: none !important; }
+.rb-panel[data-view="ext-side"] .rb-body > :not(#ext-panel) { display: none !important; }
+/* the lists docked here (widgets.js), filling the panel instead of floating */
+.widget-panel.docked { position: static; flex: 1; width: auto; max-height: none; min-height: 0; border-radius: 0; box-shadow: none; background: none; animation: none; }
+.rb-ext { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.rb-ext .um-list { max-height: none; }
+.rb-ext-row { cursor: pointer; }
+.rb-ext-row.off { opacity: 0.5; cursor: default; }
+.rb-ext-foot { display: flex; flex-direction: column; gap: 2px; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--border); }
+
+.ext-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
 .ext-panel[hidden] { display: none; }
 .ext-panel-head { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; font-size: 12.5px; color: var(--text-2); }
 .ext-panel-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -494,11 +584,14 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .glance-btn:hover { background: var(--accent); transform: scale(1.06); }
 .glance-btn:disabled { opacity: 0.35; pointer-events: none; }
 
-body.fullscreen #sidebar, body.fullscreen #topbar, body.fullscreen #bookmark-bar { display: none !important; }
-body.fullscreen #viewport { border-radius: 0; box-shadow: none; clip-path: none; }
+body.fullscreen #sidebar, body.fullscreen #topbar, body.fullscreen #bookmark-bar, body.fullscreen #rightbar { display: none !important; }
+body.fullscreen #viewport { margin: 0; border-radius: 0; box-shadow: none; clip-path: none; }
 /* F11: the page fills the screen; the sidebar slides in from the left edge (body.sb-hidden) */
-body.immersive #topbar, body.immersive #bookmark-bar { display: none !important; }
-body.immersive #viewport { border-radius: 0; box-shadow: none; clip-path: none; }
+body.immersive.htabs #topbar, body.immersive.htabs #bookmark-bar { display: none !important; }
+/* (with vertical tabs the strip still drops down from the top edge, for the Waypoints: no sliver, no window buttons) */
+body.immersive #app { --page-top: 0px; }
+body.immersive #topbar .win-buttons { display: none; }
+body.immersive #viewport { margin: 0; border-radius: 0; box-shadow: none; clip-path: none; }
 /* the black a video's full screen fades up out of, and back out to Ultima (fullscreenFade in app.js) */
 .fs-veil { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
   background: #000; pointer-events: none; opacity: 0; }
@@ -968,10 +1061,16 @@ body.a11y-contrast .toast { background: var(--surface-2); -webkit-backdrop-filte
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--border); animation: fade 0.1s ease; overflow-wrap: anywhere;
 }
 
-/* optional film grain from the space theme. It's ::before: it inherits the bar's (or sidebar's) window-drag region,
-   and as ::after (last in it) Windows would treat the buttons under it as title bar, so clicks never land */
-#sidebar::before, #topbar::before {
+/* optional film grain from the space theme. It's ::before: it inherits the sidebar's window-drag region, and as ::after
+   (last in it) Windows would treat the buttons under it as title bar, so clicks never land. Behind the page it's on
+   #content, under everything in it, so the strip, the sliver and the gaps blend it with the same colors as the sidebar
+   (on the strip itself, which moves, it had nothing under it to blend with and came out brighter); fixed to the window,
+   so the grain runs on from the sidebar without a seam. */
+#content { isolation: isolate; }
+#content::before { z-index: -1; }
+#sidebar::before, #content::before {
   content: ""; position: absolute; inset: 0; pointer-events: none; opacity: var(--space-grain, 0); mix-blend-mode: overlay;
+  background-attachment: fixed;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
@@ -1000,6 +1099,9 @@ body.collapsed .theme-editor { left: 72px; }
 .te-hex { width: 86px; height: 30px; padding: 0 8px; font-variant-numeric: tabular-nums; text-transform: lowercase; }
 .te-slider { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 10px; color: var(--text-2); font-size: 12px; }
 .te-slider input { width: 100%; }
+.te-link { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; cursor: pointer; }
+.te-link input { accent-color: var(--accent); margin: 0; }
+.te-link[hidden] { display: none; }
 .te-presets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .te-preset { aspect-ratio: 1; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); transition: transform 0.12s; }
 .te-preset:hover { transform: scale(1.1); }
@@ -1411,9 +1513,16 @@ body.collapsed .url-shield { display: none; }
 .ext-actions { display: flex; align-items: center; gap: 2px; }
 .ext-icon { border-radius: 4px; display: block; object-fit: contain; }
 .ext-icon-blank { display: grid; place-items: center; color: var(--text-3); }
-.cws-pill { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: #fff; font-weight: 600; }
-.cws-pill:disabled { background: var(--accent-soft); color: var(--text-2); }
-.cws-pill .spinner { width: 11px; height: 11px; border-width: 2px; border-color: rgba(255, 255, 255, 0.35); border-top-color: #fff; }
+/* "Add to Ultima", in the address bar on a Chrome Web Store page */
+.url-shield.cws-tool { padding: 0 7px 0 6px; background: var(--accent); color: #fff; }
+.urlbar:hover .url-shield.cws-tool, .url-shield.cws-tool:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); color: #fff; }
+.url-shield.cws-tool.done, .url-shield.cws-tool:disabled { background: var(--accent-soft); color: var(--text-2); }
+.cws-tool .spinner { width: 11px; height: 11px; margin: 0; border-width: 2px; border-color: rgba(255, 255, 255, 0.35); border-top-color: #fff; }
+/* the page's zoom, when it isn't 100% (a click resets it) */
+.url-shield.url-zoom { padding: 0 6px; color: var(--text-2); background: var(--glass-chip); }
+#btn-star.on { color: var(--accent); }
+/* the page's buttons (zoom, saved login, star) need a wide address bar */
+body.collapsed :is(#btn-star, #btn-key, #zoom-pill, #btn-cws) { display: none; }
 .ext-popup { overflow: hidden; }
 .ext-popup webview { display: flex; border: 0; background: #fff; } /* flex (the default) lets the page fill the frame */
 .icon-btn.on { color: var(--accent); }
@@ -1506,7 +1615,6 @@ body.bm-bar-center .bmb-items { justify-content: safe center; } /* back to the l
 .bmb-item.folder .ic { color: var(--text-3); }
 .bmb-item.bmb-over { visibility: hidden; }
 .bmb-more { font-size: 15px; padding: 0 8px; }
-.bmb-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--glass-edge); flex: none; }
 .bmb-empty { color: var(--text-3); font-size: 12px; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bmb-link { color: var(--accent); font-size: 12px; padding: 4px 6px; border-radius: 6px; white-space: nowrap; flex: none; }
 .bmb-link:hover { background: var(--glass-chip-hover); }
@@ -1587,6 +1695,7 @@ body.card-dragging .tab:hover, body.card-dragging .pin:hover { background: none;
 
 /* ---------- split view ---------- */
 #viewport.is-split { background: transparent; }
+#viewport.is-split::before { display: none; } /* the frame between the panes */
 .split-frame {
   position: absolute; top: 0; bottom: 0; z-index: 2; pointer-events: none; border-radius: 10px;
   transition: box-shadow 0.12s ease; /* never its position: the outline must stay on its pane */
@@ -1659,6 +1768,16 @@ body.collapsed .tsplit-div { width: 55%; height: 2px; margin: 2px 0; }
 .split-ctl.dragging .split-ctl-btn.grip { background: var(--accent); color: #fff; cursor: grabbing; }
 .split-ctl-sep { width: 1px; height: 14px; margin: 0 3px; background: var(--border); }
 .split-frame.lifted { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 1px var(--accent); }
+/* a pane dragged by its grip (split.js): its place dims while it's carried as a card */
+#viewport .pane-held { opacity: 0.35; transition: opacity 0.15s ease; }
+.pane-card { left: 0; top: 0; padding: 6px; border-radius: 12px; display: flex; flex-direction: column; gap: 6px; }
+.pane-card-head { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 4px; font-size: 12.5px; font-weight: 500; min-width: 0; }
+.pane-card-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-card-head .fav, .pane-card-head .fav-letter { width: 16px; height: 16px; flex: none; }
+.pane-card-shot {
+  border-radius: 7px; background: var(--surface-2) center top / cover no-repeat;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
 body.pane-dragging, body.pane-dragging * { cursor: grabbing !important; user-select: none !important; }
 /* while a tab card is dragged over a split row, its dividers make way for the gap */
 body.card-dragging .tsplit-div { display: none; }
@@ -1748,10 +1867,15 @@ body.htabs #sidebar {
   box-shadow: inset 0 -1px 0 var(--glass-edge);
 }
 body.htabs #sidebar > :not(#hstrip):not(#htoolbar) { display: none !important; } /* the head, space name, resizer… */
-body.htabs #topbar { display: none; }
+/* the top strip is just the Waypoints bar's row here, under the toolbar, in the flow as before */
+body.htabs #topbar { position: relative; order: -1; z-index: auto; min-height: 0; height: auto; transform: none; visibility: visible; transition: none; box-shadow: none; background: none; }
+body.htabs #topbar::before, body.htabs #topbar .tb-grip { display: none; }
+body.htabs #topbar .bookmark-bar { flex: 1 1 auto; }
 
 /* the tab strip: room on the right for Windows' window buttons, on the left for a Mac's */
 .hstrip { display: flex; align-items: center; gap: 4px; height: var(--topbar-h); padding: 0 150px 0 8px; min-width: 0; }
+body.own-win-buttons .hstrip { padding-right: 0; } /* (Ultima's own window buttons end it: wincontrols.js) */
+.hstrip > .win-buttons { align-self: stretch; margin-left: 4px; }
 body.mac .hstrip { padding: 0 8px 0 80px; }
 .hstrip > * { -webkit-app-region: no-drag; }
 /* the strip's empty stretch moves the window, as Chrome's does (but never while a tab is being dragged across it) */
@@ -1825,12 +1949,9 @@ body.card-dragging .hstrip, body.card-dragging .hstrip * { -webkit-app-region: n
 .htoolbar .nav { display: flex; flex: none; flex-wrap: nowrap; gap: 2px; }
 .htoolbar .sb-cells { flex: none; flex-wrap: nowrap; align-items: center; }
 .htoolbar .urlbar { flex: 1 1 auto; min-width: 120px; height: 34px; }
-.htoolbar .top-actions { display: flex; flex: none; align-items: center; gap: 2px; }
 .htoolbar .sb-foot { flex: none; flex-direction: row; padding: 0; border: 0; gap: 2px; }
 .htoolbar .sb-foot .spacer, .htoolbar #btn-collapse { display: none; }
 
-/* the page sits under both rows */
-body.htabs #viewport { clip-path: inset(0 0 0 0); }
 
 /* F11 with horizontal tabs: both rows slide down from the top edge instead of in from the left */
 body.htabs.sb-hidden #sidebar { position: fixed; top: 0; left: 0; right: 0; bottom: auto; width: auto; transform: translateY(calc(-100% - 20px)); z-index: 45; box-shadow: var(--shadow); }

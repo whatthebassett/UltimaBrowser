@@ -5,6 +5,49 @@
 // sentences on what it is, items: [what, one short sentence] for its parts }.
 const PATCH_NOTES = [
   {
+    version: '0.7.0',
+    date: '2026-12-09',
+    highlights: [
+      {
+        title: 'The Side Page',
+        icon: 'sidebar',
+        text: 'Press Alt+Right and a second page slides in beside the one you’re on. Keep your lists, your extensions or a whole website open next to your tabs while you browse. Press Alt+Right again to tuck it away.',
+        items: [
+          ['Waypoints, History and Downloads', 'Your lists stay open beside the page as you browse.'],
+          ['Websites', 'Press + to keep the site you’re on open in the Side Page, like chat or music.'],
+          ['Extensions', 'See all your extensions, and pin their buttons along the top.'],
+          ['Extension side panels', 'Extensions with their own side panel open here too.'],
+          ['Picks up where you left off', 'It opens on whatever it showed last.'],
+          ['Any width', 'Drag its edge to make it wider or narrower.'],
+        ],
+      },
+      {
+        title: 'A cleaner window',
+        icon: 'window',
+        text: 'The header is gone. Your page is a rounded card that runs nearly to the top of the window. Point at the top edge and a thin strip slides down with your Waypoints and the window buttons.',
+        items: [
+          ['Address bar tools', 'Zoom, passwords, translate and the other header buttons now sit in the address bar.'],
+          ['Centered Waypoints', 'Your Waypoints sit in the middle of the strip.'],
+        ],
+      },
+    ],
+    new: [
+      ['Hide the sidebar with Alt+Left', 'Press it again to bring the sidebar back.'],
+      ['Intensity per color', 'Each color in a theme now has its own intensity.'],
+      ['Same for every color', 'A checkbox in the theme editor sets lightness and intensity for all colors at once.'],
+      ['Pin from the page', 'Right-click a page to pin its tab or add it to Essentials.'],
+    ],
+    improved: [
+      ['Back and Forward', 'Now Ctrl+[ and Ctrl+] (Cmd on Mac). Your mouse’s back and forward buttons still work.'],
+      ['Split view', 'Dragging a page to the other side shows it as a card.'],
+      ['Essentials icon', 'Essentials have their own icon, so they aren’t mixed up with Waypoints.'],
+    ],
+    fixed: [
+      ['Sign-ins', 'Sign-ins that open in a new tab, like YouTube Studio’s “Verify it’s you”, now finish.'],
+      ['Maximized windows', 'The top strip is easier to reach when the window is maximized.'],
+    ],
+  },
+  {
     version: '0.6.5',
     date: '2026-12-08',
     fixed: [
