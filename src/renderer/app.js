@@ -538,8 +538,8 @@ function applyTheme() {
   rootEl.style.setProperty('--glass', dark ? `rgba(20, 20, 26, ${tint})` : `rgba(248, 248, 252, ${tint})`);
   rootEl.style.setProperty('--sidebar-w', `${s.sidebarWidth}px`);
   rootEl.style.setProperty('--ess-height', `${Math.max(36, Math.min(72, s.essentialsHeight ?? 44))}px`);
-  applySidebarStyle(); // font, text size and tab height (sidebarstyle.js)
   applyTabLayout(); // vertical or horizontal tabs (tablayout.js)
+  applySidebarStyle(); // font, text size and tab height of the visible layout (sidebarstyle.js)
   applyRightbar(); // the side page's width and web pages (rightbar.js)
   document.body.classList.toggle('loader-line', s.loadingStyle === 'line');
   document.body.classList.toggle('loader-glow', s.loadingStyle === 'glow'); // a glowing line along the address bar's bottom

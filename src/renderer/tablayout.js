@@ -6,6 +6,11 @@
 // tabdrag.js aims along the strip.
 const TL = { mode: 'vertical', home: null };
 const tabsAcross = () => TL.mode === 'horizontal';
+// Use the visible layout while a switch is animating. Each preference is saved independently
+// so a change from another window doesn't overwrite the rest of the bar.
+const tabBarKeys = () => tabsAcross()
+  ? { buttons: 'toolbarButtons', font: 'toolbarFont', size: 'toolbarTextSize', density: 'toolbarDensity', widgets: 'toolbarWidgetOpen' }
+  : { buttons: 'sidebarButtons', font: 'sidebarFont', size: 'sidebarTextSize', density: 'sidebarDensity', widgets: 'widgetOpen' };
 
 // what goes where in horizontal mode
 // (the page's own buttons are in the address bar; the window's buttons end the strip: wincontrols.js)
@@ -22,6 +27,9 @@ function applyTabLayout() {
 }
 
 function setTabLayout(mode) {
+  closeSidebarEditor();
+  closeWidget();
+  closeTabHistory();
   TL.mode = mode;
   document.body.classList.toggle('htabs', mode === 'horizontal');
   document.body.classList.remove('top-peek'); // (the top strip is a vertical-tabs thing: topbar.js)
@@ -41,6 +49,8 @@ function setTabLayout(mode) {
     $('#htoolbar')?.remove();
     TL.home = null;
   }
+  // On startup initSidebarButtons builds the button pool after the first layout pass.
+  if (B.restored) renderSidebarButtons();
   if (B.spaces?.length) renderSpaces(); // the space chips, or the one switcher across the top
   if (B.restored) { renderTabs(); updateChrome(); } // (while Ultima starts, its own first render does this)
 }

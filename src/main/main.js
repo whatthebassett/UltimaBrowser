@@ -2653,7 +2653,7 @@ function setAppMenu() {
       cmd('Compact Sidebar', 'toggle-sidebar'),
       cmd('Hide Sidebar', 'toggle-sidebar-hidden'),
       cmd('Show or Hide Side Page', 'toggle-sidepage'),
-      cmd('Edit Sidebar…', 'customize-sidebar'),
+      cmd('Edit Sidebar or Toolbar…', 'customize-sidebar'),
       sep,
       cmd('Reload Page', 'reload'),
       cmd('Hard Reload', 'hard-reload'),
@@ -4010,6 +4010,14 @@ app.on('open-url', (e, url) => {
 app.whenReady().then(() => {
   const dir = app.getPath('userData');
   settings = new JsonStore(dir, 'settings', DEFAULT_SETTINGS);
+  // Both layouts used to share the sidebar settings. Seed the toolbar once, before either
+  // layout is edited. An explicit null means the toolbar still uses its own default buttons.
+  const prefs = settings.data;
+  if (prefs.toolbarButtons === undefined) prefs.toolbarButtons = prefs.sidebarButtons ?? null;
+  prefs.toolbarFont ??= prefs.sidebarFont;
+  prefs.toolbarTextSize ??= prefs.sidebarTextSize;
+  prefs.toolbarDensity ??= prefs.sidebarDensity;
+  prefs.toolbarWidgetOpen ??= prefs.widgetOpen;
   settings.data.appIcon = appIconChoice(settings.data.appIcon).id;
   if (process.platform === 'win32') app.on('browser-window-created', (_event, win) => setTaskbarIcon(win, windowIcon()));
   applyAppIcon(true);

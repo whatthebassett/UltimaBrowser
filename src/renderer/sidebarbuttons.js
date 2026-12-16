@@ -39,7 +39,10 @@ const SIDEBAR_BUTTONS = {
   'tab-layout': { icon: 'tab', cmd: 'toggle-tab-layout', label: 'Vertical / horizontal tabs' },
   settings: { icon: 'settings', cmd: 'open-settings', label: 'Settings' },
 };
-const SIDEBAR_DEFAULT = { head: ['back', 'forward', 'reload'], foot: ['palette', 'bookmarks', 'history', 'tab-history', 'downloads', 'import', 'settings', 'space', 'collapse'] };
+const TOOLBAR_DEFAULT = { head: ['back', 'forward', 'reload'], foot: ['palette', 'bookmarks', 'history', 'tab-history', 'downloads', 'import', 'settings'] };
+const SIDEBAR_DEFAULT = { head: TOOLBAR_DEFAULT.head, foot: [...TOOLBAR_DEFAULT.foot, 'space', 'collapse'] };
+const defaultSidebarLayout = () => tabsAcross() ? TOOLBAR_DEFAULT : SIDEBAR_DEFAULT;
+const sidebarButtonAvailable = (key) => !tabsAcross() || (key !== 'collapse' && key !== 'hide-sidebar');
 const SIDEBAR_DIVIDER = 'divider'; // an upright line between buttons
 const SIDEBAR_SPACE = 'space'; // an empty cell, a button wide
 const SIDEBAR_REPEATS = new Set([SIDEBAR_DIVIDER, SIDEBAR_SPACE]); // these two go in as often as you like
@@ -52,13 +55,17 @@ const sidebarZones = () => ({ head: $('#sidebar .nav'), foot: $('#sidebar .sb-ce
 
 // the saved layout, cleaned up: known buttons only, each once (dividers and blank spaces as often as you like)
 function sidebarLayout() {
-  const saved = B.settings.sidebarButtons;
+  const saved = B.settings[tabBarKeys().buttons];
   const seen = new Set();
-  const clean = (list) => (Array.isArray(list) ? list : []).filter((k) => SIDEBAR_REPEATS.has(k) || (SIDEBAR_BUTTONS[k] && !seen.has(k) && seen.add(k)));
-  if (!saved || typeof saved !== 'object') return { head: [...SIDEBAR_DEFAULT.head], foot: [...SIDEBAR_DEFAULT.foot] };
+  const clean = (list) => (Array.isArray(list) ? list : []).filter((k) => SIDEBAR_REPEATS.has(k)
+    || (Object.hasOwn(SIDEBAR_BUTTONS, k) && sidebarButtonAvailable(k) && !seen.has(k) && seen.add(k)));
+  if (!saved || typeof saved !== 'object') {
+    const defaults = defaultSidebarLayout();
+    return { head: [...defaults.head], foot: [...defaults.foot] };
+  }
   const layout = { head: clean(saved.head), foot: clean(saved.foot) };
   // layouts saved before the compact sidebar button could be moved had it fixed at the bottom right: it stays there
-  if (saved.version !== 2 && !seen.has('collapse')) layout.foot.push(SIDEBAR_SPACE, 'collapse');
+  if (!tabsAcross() && saved.version !== 2 && !seen.has('collapse')) layout.foot.push(SIDEBAR_SPACE, 'collapse');
   return layout;
 }
 
@@ -105,7 +112,7 @@ function renderSidebarButtons() {
 }
 
 function setSidebarLayout(layout) {
-  applySettings({ sidebarButtons: { head: [...layout.head], foot: [...layout.foot], version: 2 } });
+  applySettings({ [tabBarKeys().buttons]: { head: [...layout.head], foot: [...layout.foot], version: 2 } });
   renderSidebarButtons();
   updateChrome();
   renderSidebarSheet(); // the buttons left to add (sidebaredit.js)

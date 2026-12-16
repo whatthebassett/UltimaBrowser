@@ -1,7 +1,7 @@
 // Arranging the sidebar's buttons. A card slides up in the bottom left corner, beside the sidebar, with every button not in use, and
 // a divider and a blank space; they're dragged straight onto the sidebar, into the grid at its top (beside the logo) or its bottom, and
 // the buttons there slide aside to open a gap where one will land. Buttons already in the sidebar drag to a new place,
-// or back onto the sheet to take them off. With horizontal tabs, the same goes for the toolbar.
+// or outside the dashed areas to remove them. With horizontal tabs, the same goes for the toolbar.
 const SBX = { sheet: null, press: null, drag: null };
 const sidebarEditing = () => Boolean(SBX.sheet);
 const DIVIDER_ICON = '<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v16"/><path d="M7 8v8M17 8v8" opacity=".35"/></svg>';
@@ -10,16 +10,26 @@ const sbxIcon = (key, size = 16) => (key === SIDEBAR_DIVIDER ? DIVIDER_ICON.repl
   : key === SIDEBAR_SPACE ? SPACE_ICON.replace(/22/g, String(size)) : icon(SIDEBAR_BUTTONS[key].icon, size));
 const sbxLabel = (key) => (key === SIDEBAR_DIVIDER ? 'Divider' : key === SIDEBAR_SPACE ? 'Blank space' : SIDEBAR_BUTTONS[key].label);
 
+function editingBarPill() {
+  const across = tabsAcross();
+  return `<span class="sbx-layout">${icon(across ? 'tab' : 'sidebar', 14)}Editing: ${across ? 'Horizontal' : 'Vertical'} Bar</span>`;
+}
+
 function openSidebarEditor() {
   if (SBX.sheet) return;
   closeWidget();
   const across = tabsAcross();
-  const sheet = h(`<div class="sbx-sheet" role="dialog" aria-label="Edit ${across ? 'toolbar' : 'sidebar'}">
+  const bar = across ? 'toolbar' : 'sidebar';
+  const sheet = h(`<div class="sbx-sheet" role="dialog" aria-label="Edit ${bar}">
     <div class="sbx-head">
-      <div><div class="sbx-title">Edit ${across ? 'toolbar' : 'sidebar'}</div>
-        <div class="sbx-sub">${across ? 'Drag buttons onto the toolbar.' : 'Drag buttons onto the top or bottom of the sidebar.'} Drag them back here to remove them.</div></div>
-      <div class="sbx-actions"><button class="btn" data-sbx-reset>${icon('reload', 14)} Reset</button><button class="btn primary" data-sbx-done>Done</button></div>
+      <div class="sbx-heading"><div class="sbx-title">Edit ${bar}</div>${editingBarPill()}</div>
+      <div class="sbx-actions"><button class="btn" data-sbx-reset title="Restore the default buttons for this ${bar} only">${icon('reload', 14)} Reset</button><button class="btn primary" data-sbx-done>Done</button></div>
     </div>
+    <dl class="sbx-guide">
+      <dt>Add</dt><dd>Click a button below or drag it into a dashed area.</dd>
+      <dt>Move</dt><dd>Drag buttons to ${across ? 'either side of the address bar' : 'the top or bottom of the sidebar'}.</dd>
+      <dt>Remove</dt><dd>Drag a button off the ${bar} and release when you see the ×.</dd>
+    </dl>
     <div class="sbx-library"></div>
   </div>`);
   document.body.append(sheet);
@@ -29,8 +39,11 @@ function openSidebarEditor() {
   placeSidebarSheet();
   renderSidebarSheet();
   sheet.addEventListener('click', (e) => {
-    if (e.target.closest('[data-sbx-done]')) closeSidebarEditor();
-    else if (e.target.closest('[data-sbx-reset]')) setSidebarLayout(SIDEBAR_DEFAULT);
+    if (e.target.closest('[data-sbx-done]')) {
+      sbxFinish(true); // keep a drop even if Done was pressed before the animation ended
+      closeSidebarEditor();
+    }
+    else if (e.target.closest('[data-sbx-reset]')) setSidebarLayout(defaultSidebarLayout());
   });
   document.addEventListener('pointerdown', sbxPointerDown, true);
   window.addEventListener('pointermove', sbxPointerMove, true);
@@ -56,6 +69,7 @@ function closeSidebarEditor() {
   document.removeEventListener('click', sbxEatClick, true);
   window.removeEventListener('keydown', sbxKey, true);
   window.removeEventListener('resize', placeSidebarSheet);
+  sheet.inert = true;
   sheet.classList.add('out');
   setTimeout(() => sheet.remove(), 240);
   if (sidebarHidden()) sidebarLeave(400);
@@ -75,8 +89,7 @@ function renderSidebarSheet() {
   if (!lib) return;
   const layout = sidebarLayout();
   const used = new Set([...layout.head, ...layout.foot]);
-  // (the compact sidebar button does nothing in the toolbar of horizontal tabs, which has no sidebar)
-  const free = [SIDEBAR_DIVIDER, SIDEBAR_SPACE, ...Object.keys(SIDEBAR_BUTTONS).filter((k) => !used.has(k) && !(k === 'collapse' && tabsAcross()))];
+  const free = [SIDEBAR_DIVIDER, SIDEBAR_SPACE, ...Object.keys(SIDEBAR_BUTTONS).filter((k) => !used.has(k) && sidebarButtonAvailable(k))];
   lib.innerHTML = free.map((k) => `<button class="sbx-tile" data-sbx-add="${k}" title="Drag onto the ${tabsAcross() ? 'toolbar' : 'sidebar'}, or click to add it">
     ${sbxIcon(k, 22)}<span>${esc(sbxLabel(k))}</span></button>`).join('')
     + (free.length === 2 ? '<div class="sbx-empty">Every button is in use.</div>' : '');
@@ -107,10 +120,10 @@ function sbxPointerMove(e) {
   if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 4) sbxStart(e);
 }
 
-function sbxPointerUp() {
+function sbxPointerUp(e) {
   const p = SBX.press;
   SBX.press = null;
-  if (SBX.drag) { sbxDrop(); return; }
+  if (SBX.drag) { sbxDrop(e); return; }
   if (p?.tile) placeSidebarButton(p.key, 'foot'); // a click on a tile
 }
 
@@ -162,25 +175,28 @@ function sbxFrame(now) {
   requestAnimationFrame(sbxFrame);
 }
 
-// Where it would land: in the grid under the pointer (or near it), before the first button that comes after the
-// pointer reading row by row; over the sheet, off the sidebar.
+// Outside both grids, a button from the bar is removed and a new tile goes back to the library.
 function sbxAim() {
   const d = SBX.drag;
   const at = document.elementFromPoint(d.x, d.y);
   const overSheet = Boolean(at?.closest('.sbx-sheet'));
-  d.remove = overSheet && Boolean(d.from);
-  SBX.sheet.classList.toggle('drop-remove', d.remove);
-  d.ghost.classList.toggle('removing', d.remove);
   let zone = !overSheet && at?.closest('#sidebar [data-zone]');
   if (!zone && !overSheet) {
-    // close to a grid counts too (its edges are easy to miss)
+    // Include the dashed outline. Give new tiles extra room to land near the grid.
+    const padX = d.from ? 4 : 16;
+    const padY = d.from ? 4 : 12;
     zone = Object.values(sidebarZones()).find((z) => {
       if (!z.getClientRects().length) return false;
       const r = z.getBoundingClientRect();
-      return d.x > r.left - 16 && d.x < r.right + 16 && d.y > r.top - 12 && d.y < r.bottom + 12;
+      return d.x > r.left - padX && d.x < r.right + padX && d.y > r.top - padY && d.y < r.bottom + padY;
     });
   }
-  if (!zone) { sbxMoveSlot(null); return; }
+  d.remove = Boolean(d.from && !zone);
+  d.ghost.classList.toggle('removing', d.remove);
+  // Keep the original space open so the grid doesn't shrink away from a returning pointer.
+  d.slot.style.visibility = d.remove ? 'hidden' : '';
+  if (d.remove) return sbxMoveSlot(d.from.parentElement, d.from);
+  if (!zone) return sbxMoveSlot(null);
   const items = [...zone.children].filter((el) => el !== d.slot && !el.classList.contains('sbx-src') && el.dataset.sbb);
   const next = items.find((el) => {
     const r = sbxRestingRect(el);
@@ -225,41 +241,43 @@ function sbxMoveSlot(parent, next) {
   if ((d.settle || 0) < 3) { d.settle = (d.settle || 0) + 1; requestAnimationFrame(() => { if (SBX.drag === d && !d.settling) sbxAim(); }); }
 }
 
-// Let go: into its gap, off the sidebar (over the sheet), or back where it came from.
-function sbxDrop() {
+// A quick release can arrive before the next animation frame updates the gap.
+function sbxDrop(e) {
   const d = SBX.drag;
-  if (d.slot.isConnected) {
-    // the new order, read off the grids as they show now
-    const read = (z) => [...z.children].filter((el) => el === d.slot || (el.dataset.sbb && !el.classList.contains('sbx-src'))).map((el) => (el === d.slot ? d.key : el.dataset.sbb));
-    const zones = sidebarZones();
-    const layout = { head: read(zones.head), foot: read(zones.foot) };
-    sbxSettle(d.slot, () => setSidebarLayout(layout));
-  } else if (d.remove) {
-    const read = (z) => [...z.children].filter((el) => el.dataset.sbb && !el.classList.contains('sbx-src')).map((el) => el.dataset.sbb);
-    const zones = sidebarZones();
-    const layout = { head: read(zones.head), foot: read(zones.foot) };
-    sbxSettle('sheet', () => setSidebarLayout(layout));
-  } else sbxSettle(null);
+  if (d.settling) return;
+  d.x = e.clientX;
+  d.y = e.clientY;
+  sbxAim();
+  if (d.remove) return sbxSettle('remove', () => removeSidebarItem(d.from));
+  if (!d.slot.isConnected) return sbxSettle(null);
+  // Read the new order from the grids, replacing the gap with the dragged button.
+  const read = (z) => [...z.children].filter((el) => el === d.slot || (el.dataset.sbb && el !== d.from)).map((el) => (el === d.slot ? d.key : el.dataset.sbb));
+  const zones = sidebarZones();
+  const layout = { head: read(zones.head), foot: read(zones.foot) };
+  sbxSettle(d.slot, () => setSidebarLayout(layout));
 }
 
-// The lifted button glides into its gap (or fades into the sheet, or flies home), then the change is made.
+// The lifted button glides into its gap, fades away on removal, or flies home on cancel.
 function sbxSettle(where, then) {
   const d = SBX.drag;
   if (!d || d.settling) return;
   d.settling = true;
-  SBX.sheet?.classList.remove('drop-remove');
+  const removing = where === 'remove';
+  d.ghost.classList.toggle('removing', removing);
   let x = d.home.x;
   let y = d.home.y;
-  if (where && where !== 'sheet') { const r = where.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; }
-  if (where === 'sheet') { x = d.x; y = d.y + 24; }
+  if (where && !removing) { const r = where.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; }
+  if (removing) { x = d.x; y = d.y + 24; }
   if (!where && d.from) sbxMoveSlot(d.from.parentElement, d.from); // (the gap goes back home)
   d.ghost.classList.add('settling');
-  d.ghost.style.transform = `translate(${x - 18}px, ${y - 18}px) rotate(0deg) scale(${where === 'sheet' ? 0.5 : 1})`;
-  if (where === 'sheet' || (!where && !d.from)) d.ghost.style.opacity = '0';
-  setTimeout(() => { sbxFinish(); then?.(); }, 170);
+  d.ghost.style.transform = `translate(${x - 18}px, ${y - 18}px) rotate(0deg) scale(${removing ? 0.5 : 1})`;
+  if (removing || (!where && !d.from)) d.ghost.style.opacity = '0';
+  // Switching layouts cancels the drag, so a late animation cannot edit the other layout.
+  d.commit = then;
+  setTimeout(() => { if (SBX.drag === d) sbxFinish(true); }, 170);
 }
 
-function sbxFinish() {
+function sbxFinish(commit = false) {
   const d = SBX.drag;
   if (!d) return;
   SBX.drag = null;
@@ -270,4 +288,5 @@ function sbxFinish() {
   document.body.classList.remove('sbx-dragging');
   $$('webview').forEach((w) => { w.style.pointerEvents = ''; });
   $$('#sidebar [data-zone] > *').forEach((el) => { el.style.transform = ''; el.style.transition = ''; });
+  if (commit) d.commit?.();
 }

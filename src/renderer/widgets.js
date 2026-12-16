@@ -6,7 +6,7 @@ const WG = { panel: null, kind: null, folder: 'bar', query: '', seq: 0 };
 // the same lists in the side page (rightbar.js), open beside a dropdown
 const WGD = { panel: null, kind: null, folder: 'bar', query: '', seq: 0, docked: true };
 const WIDGETS = { bookmarks: 'Waypoints', history: 'History', downloads: 'Downloads' };
-const widgetDropdowns = () => B.settings.widgetOpen !== 'page';
+const widgetDropdowns = () => B.settings[tabBarKeys().widgets] !== 'page';
 
 // Where a panel goes beside the button that opened it: out of the sidebar, level with the button (top-aligned for a
 // button near the top, bottom-aligned near the bottom), or under it with horizontal tabs. (Tab History uses it too.)

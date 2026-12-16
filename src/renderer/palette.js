@@ -62,7 +62,7 @@ const COMMANDS = [
   { id: 'toggle-folders', title: 'Open / close all folders', icon: 'folder', words: 'expand collapse folders tab groups fold unfold' },
   { id: 'import-bookmarks-bar', title: 'Import bookmarks bar (Chrome, Edge…)', icon: 'import', words: 'chrome edge brave vivaldi favorites favorites copy' },
   { id: 'toggle-bookmarks-bar', title: 'Show / hide Waypoints bar', icon: 'bookmark', words: 'bookmarks favorites toolbar bar' },
-  { id: 'customize-sidebar', title: 'Edit sidebar', icon: 'sidebar', words: 'customize widgets toolbar add remove buttons edit layout divider' },
+  { id: 'customize-sidebar', get title() { return tabsAcross() ? 'Edit toolbar' : 'Edit sidebar'; }, icon: 'sidebar', words: 'customize widgets sidebar toolbar add remove buttons edit layout divider' },
   { id: 'toggle-loading-animation', title: 'Loading animation on / off', icon: 'sparkle', words: 'address bar progress gradient spinner' },
   { id: 'theme-dark', title: 'Theme: Dark', icon: 'moon' },
   { id: 'theme-light', title: 'Theme: Light', icon: 'sun' },

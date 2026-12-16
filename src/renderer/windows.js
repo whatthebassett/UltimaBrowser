@@ -106,8 +106,12 @@ function applySharedSidebar(s) {
 function applySettingsFromElsewhere(patch) {
   Object.assign(B.settings, patch);
   if (patch.keybindings) { loadKeys(B.settings.keybindings); refreshKeyHints(); }
-  if (patch.sidebarButtons) renderSidebarButtons();
   applyTheme();
+  if (tabBarKeys().buttons in patch) {
+    if (SBX.drag || SBX.press) closeSidebarEditor();
+    renderSidebarButtons();
+    renderSidebarSheet();
+  }
   renderTabs();
   updateChrome();
   rerenderIfShowing('settings');

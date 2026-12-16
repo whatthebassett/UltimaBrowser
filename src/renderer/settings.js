@@ -250,7 +250,7 @@ const SETTINGS_TABS = [
   },
   {
     id: 'appearance', title: 'Appearance', icon: 'sun', desc: 'Theme, app icon, window, tabs, Waypoints bar and sidebar.',
-    jumps: [['Sidebar buttons', 'sidebar-buttons', 'customize add remove reorder toolbar top bottom divider']],
+    get jumps() { return [[tabsAcross() ? 'Toolbar buttons' : 'Sidebar buttons', 'sidebar-buttons', 'customize add remove reorder sidebar toolbar top bottom divider']]; },
     render: () => {
       const s = B.settings;
       const style = sidebarStyleRows(); // sidebarstyle.js
@@ -267,7 +267,7 @@ const SETTINGS_TABS = [
             `<input type="range" data-setting="glassTint" data-number min="0" max="90" step="5" value="${s.glassTint ?? 45}">`) : '',
         ]) : '',
         sGroup('Tabs', [
-          sRow('Tab layout', `Click one to switch.${keyText('toggle-tab-layout') ? ` Shortcut: ${esc(keyText('toggle-tab-layout'))}.` : ''}`,
+          sRow('Tab layout', `Each layout remembers its own buttons and style.${keyText('toggle-tab-layout') ? ` Shortcut: ${esc(keyText('toggle-tab-layout'))}.` : ''}`,
             tabLayoutCards(), 'data-stack'),
           sRow('Glow on hover', 'Tabs glow in your accent color when you point at them.', sSwitch('tabGlow')),
         ]),
@@ -280,7 +280,7 @@ const SETTINGS_TABS = [
         sGroup(tabsAcross() ? 'Tabs and toolbar' : 'Sidebar', [
           ...style,
           sRow('Waypoints, History and Downloads', 'Open them as a dropdown or a full page.',
-            sSeg('widgetOpen', [['dropdown', 'Dropdown'], ['page', 'Page']])),
+            sSeg(tabBarKeys().widgets, [['dropdown', 'Dropdown'], ['page', 'Page']])),
           // (sizes and modes of the sidebar itself, which horizontal tabs don't have)
           !tabsAcross() && sRow('Essentials size', 'How tall the Essentials tiles are.',
             `<input type="range" data-setting="essentialsHeight" data-number min="36" max="72" step="4" value="${s.essentialsHeight ?? 44}">`),
@@ -289,8 +289,8 @@ const SETTINGS_TABS = [
           resetStyle,
         ]),
         `<div data-anchor="sidebar-buttons">${sGroup(tabsAcross() ? 'Toolbar buttons' : 'Sidebar buttons', [
-          sRow(tabsAcross() ? 'Toolbar buttons' : 'Sidebar buttons', tabsAcross() ? 'Drag buttons onto the toolbar.' : 'Drag buttons onto the top or bottom of the sidebar, with dividers between them.',
-            `<button class="btn" data-run="customize-sidebar">${icon('sidebar', 14)} Edit ${tabsAcross() ? 'toolbar' : 'sidebar'}</button>`),
+          sRow(editingBarPill(), tabsAcross() ? 'Add, move or remove toolbar buttons. Your vertical sidebar stays the same.' : 'Add, move or remove sidebar buttons. Your horizontal toolbar stays the same.',
+            `<button class="btn" data-run="customize-sidebar">Edit ${tabsAcross() ? 'toolbar' : 'sidebar'}</button>`),
         ])}</div>`,
       ].join('');
     },
@@ -552,7 +552,7 @@ function pageSettings(root, tab) {
       toast(n ? `Made ${n === 1 ? 'a group' : `${n} groups`}` : 'No new groups: no app or site has enough ungrouped tabs');
       return;
     } else if (t.hasAttribute('data-relaunch')) { await window.ultima.relaunch(); return; }
-    else if (t.hasAttribute('data-sb-style-reset')) applySettings({ sidebarFont: 'inter', sidebarTextSize: 13, sidebarDensity: 'default' });
+    else if (t.hasAttribute('data-sb-style-reset')) applySettings(defaultSidebarStyle());
     else if (t.hasAttribute('data-a11y-reset')) applySettings({ pageContrast: 100, pageBrightness: 100, colorFilter: 'none' });
     else if (d.v && t.parentElement.dataset.key) {
       applySettings({ [t.parentElement.dataset.key]: d.v });
@@ -673,7 +673,8 @@ function pageSettings(root, tab) {
     if (k && e.target.tagName === 'SELECT') {
       applySettings({ [k]: 'number' in e.target.dataset ? Number(e.target.value) : e.target.value });
       // shows or hides "Reset page colors" and "Reset sidebar style"
-      if ((k === 'colorFilter' || k === 'sidebarFont' || k === 'sidebarTextSize') && activeTab() === tab) rerender();
+      const keys = tabBarKeys();
+      if ((k === 'colorFilter' || k === keys.font || k === keys.size) && activeTab() === tab) rerender();
     }
     // the contrast and brightness sliders, once let go, show or hide "Reset page colors" too
     if ((k === 'pageContrast' || k === 'pageBrightness') && e.target.type === 'range' && activeTab() === tab) rerender();

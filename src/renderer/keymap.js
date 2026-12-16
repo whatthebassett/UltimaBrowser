@@ -74,7 +74,7 @@
     { id: 'toggle-sidebar-hidden', title: 'Hide sidebar', group: 'Ultima', keys: ['Alt+Left', 'Mod+Shift+S'] },
     { id: 'toggle-sidepage', title: 'Side page', group: 'Ultima', keys: ['Alt+Right'] },
     { id: 'toggle-fullscreen', title: 'Full screen', group: 'Ultima', keys: ['F11'], macKeys: ['Ctrl+Mod+F'] },
-    { id: 'customize-sidebar', title: 'Edit sidebar', group: 'Ultima', keys: [] },
+    { id: 'customize-sidebar', title: 'Edit sidebar or toolbar', group: 'Ultima', keys: [] },
     { id: 'toggle-bookmarks-bar', title: 'Waypoints bar', group: 'Ultima', keys: [] },
     { id: 'import-bookmarks-bar', title: 'Import bookmarks bar', group: 'Ultima', keys: [] },
     { id: 'toggle-loading-animation', title: 'Loading animation', group: 'Ultima', keys: [] },
