@@ -182,6 +182,7 @@ function applyWindowTheme() {
   const root = document.documentElement;
   root.dataset.theme = (s.theme === 'system' ? B.systemDark : s.theme !== 'light') ? 'dark' : 'light';
   root.style.setProperty('--accent', s.accent || '#8b5cf6');
+  setAppIconStyle(s.appIcon);
   document.body.classList.toggle('glass', Boolean(B.glass));
   document.body.classList.toggle('acrylic', Boolean(B.backdrops) && s.windowMaterial === 'acrylic');
   const styles = getComputedStyle(root);

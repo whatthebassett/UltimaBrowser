@@ -104,8 +104,7 @@ body.mac .sb-head { padding-left: 76px; }
 /* as tall as the strip that drops down beside it (#topbar), its buttons level with the Waypoints: one band across the top */
 body:not(.mac, .htabs, .collapsed) .sb-head { min-height: var(--strip-h); padding-block: calc((var(--strip-h) - 30px) / 2); }
 /* the emblem is a deep purple: a faint lavender halo keeps it legible on dark glass */
-.logo { filter: drop-shadow(0 0 2px rgba(196, 170, 255, 0.55)); user-select: none; }
-:root[data-theme="light"] .logo:not(.s-about-logo) { filter: none; }
+.logo { display: inline-block; flex: none; background: var(--app-icon) center / contain no-repeat; }
 .nav { display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; gap: 2px; flex: 1; min-width: 0; }
 /* in the sidebar, the top buttons stretch across it, sharing its width (dividers stay thin) */
 .sb-head .nav > :not(.sb-div) { flex: 1 1 0; min-width: 28px; }
@@ -1265,7 +1264,19 @@ body.lc-moving, body.lc-moving * { cursor: grabbing !important; user-select: non
 .tl-card { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 12px; border-radius: 14px; text-align: left; background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--border); transition: box-shadow 0.18s, transform 0.18s cubic-bezier(0.2, 0, 0, 1), background 0.18s; }
 .tl-card:hover { transform: translateY(-2px); background: color-mix(in srgb, var(--surface-2) 70%, var(--hover)); }
-.tl-card.on { box-shadow: inset 0 0 0 2px var(--accent), 0 10px 26px -14px var(--accent); }
+.tl-card.on, .app-icons .tl-card:has(:checked) { box-shadow: inset 0 0 0 2px var(--accent), 0 10px 26px -14px var(--accent); }
+.s-control:has(> .app-icons) { container-type: inline-size; }
+.app-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; width: 100%; }
+@container (max-width: 520px) {
+  .app-icons { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .app-icons .tl-card { grid-column: span 2; }
+  .app-icons .tl-card:nth-child(4) { grid-column: 2 / span 2; }
+}
+.app-icons .tl-card { position: relative; align-items: center; gap: 6px; padding: 14px 4px 10px; cursor: pointer; font-size: 12px; font-weight: 550; }
+.app-icons input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.app-icons .tl-card:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+.app-icons .ic { position: absolute; top: 7px; right: 7px; color: var(--accent); visibility: hidden; }
+.app-icons :checked ~ .ic { visibility: visible; }
 .tl-text { display: flex; flex-direction: column; gap: 2px; padding: 0 2px; }
 .tl-label { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
 .tl-label .ic { color: var(--accent); }
@@ -2216,7 +2227,8 @@ body.a11y-contrast .pwf-item.sel { box-shadow: inset 0 0 0 2px var(--accent); }
   .page { padding: 32px 18px 48px; }
   .s-main { padding: 28px 16px 48px; }
   .s-row { flex-wrap: wrap; row-gap: 10px; }
-  .s-row .s-text { flex: 1 1 180px; }
+  .s-row:not([data-stack]) .s-text { flex: 1 1 180px; }
+  .s-row[data-stack] .s-text { flex: none; }
   .s-row .s-control { flex-wrap: wrap; max-width: 100%; }
   .s-row select.field { min-width: 0; max-width: 100%; }
   .bm-layout { grid-template-columns: minmax(0, 1fr); }

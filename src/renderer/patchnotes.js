@@ -5,6 +5,13 @@
 // sentences on what it is, items: [what, one short sentence] for its parts }.
 const PATCH_NOTES = [
   {
+    version: '0.7.1',
+    date: '2026-12-15',
+    new: [
+      ['App icons', 'Ultraviolet is the new default. In Settings → Appearance → App icon, you can switch to Porcelain, Eclipse, Solstice or the original Classic icon.'],
+    ],
+  },
+  {
     version: '0.7.0',
     date: '2026-12-09',
     highlights: [

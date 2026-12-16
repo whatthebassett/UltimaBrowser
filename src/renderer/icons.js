@@ -96,4 +96,4 @@ function icon(name, size = 16) {
   return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS.globe}</svg>`;
 }
 
-const LOGO = `<img class="logo" src="logo.png" alt="" draggable="false">`; // build/make-icons.js
+const LOGO = '<i class="logo" aria-hidden="true"></i>';

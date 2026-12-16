@@ -26,6 +26,7 @@ const { ClientHints, HIGH_ENTROPY } = require('./clienthints');
 const { startCrashReports, setCrashReports, crashReportsReady, reportError } = require('./crashreports');
 const keymap = require('../renderer/keymap');
 const SITE_PERMS = require('../renderer/sitepermissions');
+const { APP_ICONS, appIconChoice } = require('../renderer/appicons');
 
 app.setName('Ultima Browser');
 app.setAppUserModelId(defaultBrowser.APP_ID);
@@ -90,6 +91,7 @@ const downloads = new Map();
 
 const DEFAULT_SETTINGS = {
   theme: 'dark',
+  appIcon: APP_ICONS[0].id,
   accent: '#8b5cf6',
   windowMaterial: 'acrylic',
   glassTint: 45,
@@ -608,7 +610,7 @@ function openPlayerWindow() {
   const win = new BrowserWindow({
     width: 360, height: 220, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
     resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true,
-    title: 'Mini player', icon: APP_ICON,
+    title: 'Mini player', icon: windowIcon(),
     webPreferences: { preload: path.join(__dirname, '..', 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   win.setAlwaysOnTop(true, 'floating');
@@ -2729,8 +2731,6 @@ function setAppMenu() {
       { label: 'Report a Problem…', click: open('https://github.com/whatthebassett/UltimaBrowser/issues/new') },
     ] },
   ]));
-  // run from source the Dock shows Electron's icon; the built app has its own .icns
-  if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, '..', '..', 'assets', 'icon-mac.png'));
 }
 
 // Where settings, history and the rest live, shortened for display: %APPDATA%\Ultima Browser, ~/Library/…
@@ -2742,8 +2742,16 @@ function dataFolderLabel() {
 }
 
 // ---- window ----
-// the window and taskbar icon (the .ico carries every size Windows asks for; build/make-icons.js makes both)
-const APP_ICON = path.join(__dirname, '..', '..', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+function windowIcon() {
+  const suffix = process.platform === 'win32' ? '.ico' : process.platform === 'darwin' ? '-mac.png' : '.png';
+  return path.join(__dirname, '..', '..', 'assets', appIconChoice(settings.data.appIcon).file + suffix);
+}
+
+function applyAppIcon() {
+  const file = windowIcon();
+  if (process.platform === 'darwin') app.dock?.setIcon(file);
+  else for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.setIcon(file);
+}
 
 // The session file: the shared sidebar, and each open normal window's own tabs and place on screen.
 //   { v: 2, sidebar: { spaces, kept }, windows: [{ key, bounds, tabs, folders, splits, activeSpaceId, active }] }
@@ -2794,7 +2802,7 @@ function createWindow({ private: priv = false, restore = null, url = null, at = 
     minWidth: 720,
     minHeight: 480,
     title: priv ? 'Ultima Browser — Private' : 'Ultima Browser',
-    icon: APP_ICON,
+    icon: windowIcon(),
     backgroundColor: GLASS ? CLEAR : '#111114',
     backgroundMaterial: BACKDROPS ? settings.data.windowMaterial : undefined,
     vibrancy: process.platform === 'darwin' ? 'under-window' : undefined,
@@ -2945,7 +2953,7 @@ function openTaskManager() {
     minWidth: 620,
     minHeight: 400,
     title: 'Task manager',
-    icon: APP_ICON,
+    icon: windowIcon(),
     backgroundColor: GLASS ? CLEAR : '#111114',
     backgroundMaterial: BACKDROPS ? settings.data.windowMaterial : undefined,
     vibrancy: process.platform === 'darwin' ? 'under-window' : undefined,
@@ -3080,7 +3088,7 @@ function openPopup(options, opener) {
     minWidth: 320,
     minHeight: 200,
     title: 'Pop-up',
-    icon: APP_ICON,
+    icon: windowIcon(),
     backgroundColor: GLASS ? CLEAR : '#111114',
     backgroundMaterial: BACKDROPS ? settings.data.windowMaterial : undefined,
     vibrancy: process.platform === 'darwin' ? 'under-window' : undefined,
@@ -3294,8 +3302,10 @@ function registerIpc() {
     w.win.setFullScreen(on);
   });
   handleFrom('settings:set', (e, patch) => {
+    if ('appIcon' in patch) patch.appIcon = appIconChoice(patch.appIcon).id;
     Object.assign(settings.data, patch);
     settings.save();
+    if ('appIcon' in patch) applyAppIcon();
     if (patch.keybindings) rebuildKeymap();
     if (patch.windowMaterial && BACKDROPS) for (const win of [...liveWindows().map((w) => w.win), taskWindow()].filter(Boolean)) win.setBackgroundMaterial(patch.windowMaterial);
     if ('globalPrivacyControl' in patch) siteSessions().forEach(applyGpcPreload);
@@ -3947,6 +3957,8 @@ app.on('open-url', (e, url) => {
 app.whenReady().then(() => {
   const dir = app.getPath('userData');
   settings = new JsonStore(dir, 'settings', DEFAULT_SETTINGS);
+  settings.data.appIcon = appIconChoice(settings.data.appIcon).id;
+  applyAppIcon();
   // Glance first had a switch per gesture; now it's one choice
   for (const k of ['glanceAlt', 'glanceShift', 'glanceHold']) delete settings.data[k];
   syncNativeTheme();

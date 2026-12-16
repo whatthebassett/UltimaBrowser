@@ -42,7 +42,7 @@ The Mac version (Apple Silicon) is built locally on a Mac, since a Mac app can o
 - The app is ad-hoc signed, not with an Apple Developer ID, so on first launch macOS asks people to allow it in System Settings → Privacy & Security → **Open Anyway**. Signing and notarizing with a Developer ID can be added later.
 - For Netflix, sign in to castLabs EVS on the Mac first (`npm run evs:login`); without it the build still runs, without the VMP signature. On macOS it's applied before code signing (`build/vmp-sign-mac.js`), the order castLabs requires there.
 
-The exe, window and taskbar icon is made from `logos/1_purple_gradient_badge_transparent.png`; the logo in the sidebar and settings and the installer's emblem from `logos/ultima_browser_emblem_transparent.png`. After changing either, run `npm run icons`.
+Settings → Appearance → App icon lists the choices in `src/renderer/appicons.js`. Ultraviolet is the default for the executable and installer. The new icons come from `logos/variants/` and Classic uses `logos/1_purple_gradient_badge_transparent.png`. The welcome screen and installer use the bare emblem from `logos/ultima_browser_emblem_transparent.png`. After changing the artwork, run `npm run icons` on Windows.
 
 ### Netflix and other protected video (Widevine)
 

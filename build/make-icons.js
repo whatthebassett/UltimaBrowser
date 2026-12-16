@@ -1,31 +1,41 @@
 // Makes every Ultima icon from the artwork in logos/: run `npm run icons` after changing it. Each picture is cropped to a
 // square round its visible pixels, then each size is drawn from the full resolution picture, so the small taskbar sizes
 // stay crisp.
-//   logos/1_purple_gradient_badge_transparent.png  the app icon: a white U on a purple badge, which holds up on a dark
-//                                                   taskbar where the bare purple emblem disappeared
+//   logos/variants/ and the original purple badge (Classic): each gets the same three outputs with its own base name
 //     assets/icon.ico            exe, window and taskbar icon (16…256)
 //     assets/icon.png            256 px, for electron-builder and anything that wants a PNG
 //     assets/icon-mac.png        1024 px on Apple's icon grid (the badge at ~80%, as macOS icons sit), for the .icns
 //   logos/ultima_browser_emblem_transparent.png    the bare emblem
-//     src/renderer/logo.png      the logo in the sidebar and settings
+//     src/renderer/logo.png      the welcome screen
 //     installer/ui/emblem.png    the installer's title card
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { APP_ICONS } = require('../src/renderer/appicons');
 
 const root = path.resolve(__dirname, '..');
 const pictures = {
-  badge: { file: path.join(root, 'logos', '1_purple_gradient_badge_transparent.png'), margin: 1.03 },
+  classic: { file: path.join(root, 'logos', '1_purple_gradient_badge_transparent.png'), margin: 1.03 },
   emblem: { file: path.join(root, 'logos', 'ultima_browser_emblem_transparent.png'), margin: 1.08 },
 };
 const icoSizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
-// [size, picture, share of the canvas the picture fills (1 = edge to edge)]
-const pngs = { [path.join(root, 'assets', 'icon.png')]: [256, 'badge'], [path.join(root, 'assets', 'icon-mac.png')]: [1024, 'badge', 0.805], [path.join(root, 'src', 'renderer', 'logo.png')]: [128, 'emblem'], [path.join(root, 'installer', 'ui', 'emblem.png')]: [640, 'emblem'] };
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ultima-icons-'));
 
-// [size, file, picture, fill]
-const jobs = [...icoSizes.map((s) => [s, path.join(tmp, `${s}.png`), 'badge', 1]), ...Object.entries(pngs).map(([out, [s, pic, fill = 1]]) => [s, out, pic, fill])];
+// [size, file, picture, share of the canvas it fills]
+const pngs = [
+  [128, path.join(root, 'src', 'renderer', 'logo.png'), 'emblem', 1],
+  [640, path.join(root, 'installer', 'ui', 'emblem.png'), 'emblem', 1],
+];
+for (const { id, file } of APP_ICONS) {
+  if (id !== 'classic') pictures[id] = { file: path.join(root, 'logos', 'variants', id + '.png'), margin: 1.03 };
+  pngs.push([256, path.join(root, 'assets', file + '.png'), id, 1],
+    [1024, path.join(root, 'assets', file + '-mac.png'), id, 0.805]);
+}
+const jobs = [...pngs];
+for (const { id } of APP_ICONS) {
+  for (const size of icoSizes) jobs.push([size, path.join(tmp, `${id}-${size}.png`), id, 1]);
+}
 const ps = `Add-Type -AssemblyName System.Drawing
   # a picture and the square round its visible pixels, with room to spare (margin: the square's size over theirs)
   function Load($file, $margin) {
@@ -39,6 +49,22 @@ const ps = `Add-Type -AssemblyName System.Drawing
     return @{ Bitmap = $b; Crop = (New-Object System.Drawing.Rectangle ([int](($minX + $maxX - $side) / 2)), ([int](($minY + $maxY - $side) / 2)), $side, $side) }
   }
   $pictures = @{ ${Object.entries(pictures).map(([k, p]) => `'${k}' = (Load '${p.file}' ${p.margin})`).join('; ')} }
+  # Solstice is full bleed. Round its corners at source resolution before rendering the smaller sizes.
+  $sun = $pictures.solstice.Bitmap
+  $tile = New-Object System.Drawing.Bitmap $sun.Width, $sun.Height
+  $g = [System.Drawing.Graphics]::FromImage($tile)
+  $g.SmoothingMode = 'AntiAlias'
+  $shape = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $d = [int]($sun.Width * 0.42)
+  $shape.AddArc(0, 0, $d, $d, 180, 90)
+  $shape.AddArc(($sun.Width - $d), 0, $d, $d, 270, 90)
+  $shape.AddArc(($sun.Width - $d), ($sun.Height - $d), $d, $d, 0, 90)
+  $shape.AddArc(0, ($sun.Height - $d), $d, $d, 90, 90)
+  $shape.CloseFigure()
+  $brush = New-Object System.Drawing.TextureBrush $sun
+  $g.FillPath($brush, $shape)
+  $brush.Dispose(); $shape.Dispose(); $g.Dispose(); $sun.Dispose()
+  $pictures.solstice.Bitmap = $tile
   foreach ($job in @(${jobs.map(([s, out, pic, fill]) => `@(${s}, '${out}', '${pic}', ${fill})`).join(', ')})) {
     $s = $job[0]; $pic = $pictures[$job[2]]; $w = [int]($s * $job[3]); $o = [int](($s - $w) / 2)
     $d = New-Object System.Drawing.Bitmap $s, $s, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -50,24 +76,27 @@ const ps = `Add-Type -AssemblyName System.Drawing
 execFileSync('powershell', ['-NoProfile', '-Command', ps], { stdio: 'inherit' });
 
 // The .ico: PNG-compressed entries, as Windows has read since Vista
-const images = icoSizes.map((s) => fs.readFileSync(path.join(tmp, `${s}.png`)));
-const header = Buffer.alloc(6 + 16 * icoSizes.length);
-header.writeUInt16LE(1, 2);
-header.writeUInt16LE(icoSizes.length, 4);
-let offset = header.length;
-icoSizes.forEach((s, i) => {
-  const e = 6 + 16 * i;
-  header.writeUInt8(s % 256, e);
-  header.writeUInt8(s % 256, e + 1);
-  header.writeUInt16LE(1, e + 4);
-  header.writeUInt16LE(32, e + 6);
-  header.writeUInt32LE(images[i].length, e + 8);
-  header.writeUInt32LE(offset, e + 12);
-  offset += images[i].length;
-});
-fs.writeFileSync(path.join(root, 'assets', 'icon.ico'), Buffer.concat([header, ...images]));
+function writeIco({ id, file }) {
+  const images = icoSizes.map((s) => fs.readFileSync(path.join(tmp, `${id}-${s}.png`)));
+  const header = Buffer.alloc(6 + 16 * icoSizes.length);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(icoSizes.length, 4);
+  let offset = header.length;
+  icoSizes.forEach((s, i) => {
+    const e = 6 + 16 * i;
+    header.writeUInt8(s % 256, e);
+    header.writeUInt8(s % 256, e + 1);
+    header.writeUInt16LE(1, e + 4);
+    header.writeUInt16LE(32, e + 6);
+    header.writeUInt32LE(images[i].length, e + 8);
+    header.writeUInt32LE(offset, e + 12);
+    offset += images[i].length;
+  });
+  fs.writeFileSync(path.join(root, 'assets', file + '.ico'), Buffer.concat([header, ...images]));
+}
+APP_ICONS.forEach(writeIco);
 fs.rmSync(tmp, { recursive: true, force: true });
 
-for (const f of ['assets/icon.ico', ...Object.keys(pngs).map((p) => path.relative(root, p))]) {
+for (const f of [...APP_ICONS.map(({ file }) => 'assets/' + file + '.ico'), ...pngs.map(([, p]) => path.relative(root, p))]) {
   console.log(`  ${f.replace(/\\/g, '/')}  ${(fs.statSync(path.join(root, f)).size / 1024).toFixed(0)} KB`);
 }

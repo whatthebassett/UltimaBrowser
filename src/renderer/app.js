@@ -470,6 +470,7 @@ function applyTheme() {
   const dark = effectiveDark(); // the active space's theme can force light or dark
   const rootEl = document.documentElement;
   rootEl.dataset.theme = dark ? 'dark' : 'light';
+  setAppIconStyle(s.appIcon);
   restyleReaders(); // (Reader view follows light or dark, unless you picked its colors)
   rootEl.style.setProperty('--accent', B.private ? PRIVATE_ACCENT : s.accent);
   rootEl.style.setProperty('--on-accent', inkOn(s.accent)); // the shield's checkmark

@@ -49,6 +49,16 @@ function modeRow() {
   `${sp ? `<button class="btn" data-space-follow="${esc(sp.id)}">Follow this setting</button>` : ''}${sSeg('theme', [['dark', 'Dark', 'moon'], ['light', 'Light', 'sun'], ['system', 'System']])}`);
 }
 
+function appIconRow() {
+  const choices = APP_ICONS.map(({ id, name, file }) => `<label class="tl-card">
+    <input type="radio" name="appIcon" value="${id}" ${B.settings.appIcon === id ? 'checked' : ''}>
+    <img src="../../assets/${file}.png" width="56" height="56" alt="" draggable="false">
+    ${icon('check', 15)}${name}</label>`).join('');
+  const desc = KEYS.platform === 'darwin' ? 'Changes the Dock icon while Ultima is running.'
+    : 'Changes the icon for all Ultima windows. Pinned shortcuts may keep the default icon.';
+  return sRow('App icon', desc, `<div class="app-icons" role="radiogroup" aria-label="App icon">${choices}</div>`, 'data-stack');
+}
+
 // the space goes back to Auto, so it follows the app's mode again
 function followAppMode(sp) {
   spaceTheme(sp).mode = 'auto';
@@ -238,7 +248,7 @@ const SETTINGS_TABS = [
     ].join(''),
   },
   {
-    id: 'appearance', title: 'Appearance', icon: 'sun', desc: 'Theme, window, tabs, Waypoints bar and sidebar.',
+    id: 'appearance', title: 'Appearance', icon: 'sun', desc: 'Theme, app icon, window, tabs, Waypoints bar and sidebar.',
     jumps: [['Sidebar buttons', 'sidebar-buttons', 'customize add remove reorder toolbar top bottom divider']],
     render: () => {
       const s = B.settings;
@@ -247,6 +257,7 @@ const SETTINGS_TABS = [
       return [
         sGroup('Theme', [
           modeRow(),
+          appIconRow(),
           sRow('Accent color', 'Buttons, highlights and selections.', `<div class="swatches">${ACCENTS.map((c) => `<button class="swatch ${s.accent === c ? 'on' : ''}" data-accent="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>`),
         ]),
         B.backdrops ? sGroup('Window', [
@@ -651,7 +662,8 @@ function pageSettings(root, tab) {
     if (e.target.matches('[data-ext-input]') && matchesKey(e, 'field.submit')) { e.preventDefault(); $('[data-ext-install]', main).click(); }
     if (e.target.matches('[data-lc-name]') && matchesKey(e, 'field.submit')) { e.preventDefault(); e.target.blur(); }
   });
-main.addEventListener('change', (e) => {
+  main.addEventListener('change', (e) => {
+    if (e.target.name === 'appIcon') applySettings({ appIcon: e.target.value });
     if (e.target.dataset.lc !== undefined) previewLoader();
     if (e.target.dataset.lcName !== undefined && !e.target.value.trim()) e.target.value = savedLoader(B.settings.loadingTheme)?.name || '';
     const k = e.target.dataset.setting;
