@@ -99,7 +99,7 @@ async function tabSelectionMenu(tabs) {
     { type: 'separator' },
     { id: 'pin', icon: 'pin', label: allPinned ? 'Unpin tabs' : 'Pin tabs', enabled: allPinned || regular.length > 0 },
     { id: 'folder-new', icon: 'folder', label: 'Add tabs to new folder', enabled: movable.length > 0 },
-    ...(folders.length ? [{ label: 'Add tabs to folder', icon: 'folder', submenu: folders.map((f) => ({ id: `folder:${f.id}`, label: f.name || 'Folder', swatch: folderColor(f.color) })) }] : []),
+    ...(folders.length ? [{ label: 'Add tabs to folder', icon: 'folder', submenu: folders.map((f) => ({ id: `folder:${f.id}`, label: folderLabel(f), swatch: folderColor(f.color) })) }] : []),
     ...(splittable ? [{ id: 'split', icon: 'split', label: 'Open in split view' }] : []),
     { id: 'waypoints', icon: 'bookmark', label: 'Add tabs to Waypoints…', enabled: pages.length > 0 },
     { type: 'separator' },

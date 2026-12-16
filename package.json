@@ -38,6 +38,7 @@
       "package.json"
     ],
     "asarUnpack": [
+      "assets/*.ico",
       "node_modules/@koromix/**"
     ],
     "win": {

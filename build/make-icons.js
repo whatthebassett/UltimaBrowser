@@ -4,7 +4,7 @@
 //   logos/variants/ and the original purple badge (Classic): each gets the same three outputs with its own base name
 //     assets/icon.ico            exe, window and taskbar icon (16…256)
 //     assets/icon.png            256 px, for electron-builder and anything that wants a PNG
-//     assets/icon-mac.png        1024 px on Apple's icon grid (the badge at ~80%, as macOS icons sit), for the .icns
+//     assets/icon-mac.png        1024 px, the same tight transparent crop for the .icns and custom Dock icons
 //   logos/ultima_browser_emblem_transparent.png    the bare emblem
 //     src/renderer/logo.png      the welcome screen
 //     installer/ui/emblem.png    the installer's title card
@@ -22,19 +22,19 @@ const pictures = {
 const icoSizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ultima-icons-'));
 
-// [size, file, picture, share of the canvas it fills]
+// [size, file, picture]
 const pngs = [
-  [128, path.join(root, 'src', 'renderer', 'logo.png'), 'emblem', 1],
-  [640, path.join(root, 'installer', 'ui', 'emblem.png'), 'emblem', 1],
+  [128, path.join(root, 'src', 'renderer', 'logo.png'), 'emblem'],
+  [640, path.join(root, 'installer', 'ui', 'emblem.png'), 'emblem'],
 ];
 for (const { id, file } of APP_ICONS) {
   if (id !== 'classic') pictures[id] = { file: path.join(root, 'logos', 'variants', id + '.png'), margin: 1.03 };
-  pngs.push([256, path.join(root, 'assets', file + '.png'), id, 1],
-    [1024, path.join(root, 'assets', file + '-mac.png'), id, 0.805]);
+  pngs.push([256, path.join(root, 'assets', file + '.png'), id],
+    [1024, path.join(root, 'assets', file + '-mac.png'), id]);
 }
 const jobs = [...pngs];
 for (const { id } of APP_ICONS) {
-  for (const size of icoSizes) jobs.push([size, path.join(tmp, `${id}-${size}.png`), id, 1]);
+  for (const size of icoSizes) jobs.push([size, path.join(tmp, `${id}-${size}.png`), id]);
 }
 const ps = `Add-Type -AssemblyName System.Drawing
   # a picture and the square round its visible pixels, with room to spare (margin: the square's size over theirs)
@@ -65,13 +65,25 @@ const ps = `Add-Type -AssemblyName System.Drawing
   $g.FillPath($brush, $shape)
   $brush.Dispose(); $shape.Dispose(); $g.Dispose(); $sun.Dispose()
   $pictures.solstice.Bitmap = $tile
-  foreach ($job in @(${jobs.map(([s, out, pic, fill]) => `@(${s}, '${out}', '${pic}', ${fill})`).join(', ')})) {
-    $s = $job[0]; $pic = $pictures[$job[2]]; $w = [int]($s * $job[3]); $o = [int](($s - $w) / 2)
+  foreach ($job in @(${jobs.map(([s, out, pic]) => `@(${s}, '${out}', '${pic}')`).join(', ')})) {
+    $s = $job[0]; $pic = $pictures[$job[2]]
     $d = New-Object System.Drawing.Bitmap $s, $s, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [System.Drawing.Graphics]::FromImage($d)
     $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'; $g.CompositingQuality = 'HighQuality'
-    $g.DrawImage($pic.Bitmap, (New-Object System.Drawing.Rectangle $o, $o, $w, $w), $pic.Crop, [System.Drawing.GraphicsUnit]::Pixel)
-    $d.Save($job[1], [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $d.Dispose() }
+    $g.DrawImage($pic.Bitmap, (New-Object System.Drawing.Rectangle 0, 0, $s, $s), $pic.Crop, [System.Drawing.GraphicsUnit]::Pixel)
+    $g.Dispose()
+    if ($s -eq 1024) {
+      # Clear stray barely visible pixels in the transparent margin, including their matte color.
+      $bits = $d.LockBits((New-Object System.Drawing.Rectangle 0, 0, $s, $s), 'ReadWrite', 'Format32bppArgb')
+      $pixels = New-Object int[] ($s * $s)
+      [Runtime.InteropServices.Marshal]::Copy($bits.Scan0, $pixels, 0, $pixels.Length)
+      for ($i = 0; $i -lt $pixels.Length; $i++) {
+        if ((($pixels[$i] -shr 24) -band 255) -le 8) { $pixels[$i] = 0 }
+      }
+      [Runtime.InteropServices.Marshal]::Copy($pixels, 0, $bits.Scan0, $pixels.Length)
+      $d.UnlockBits($bits)
+    }
+    $d.Save($job[1], [System.Drawing.Imaging.ImageFormat]::Png); $d.Dispose() }
   foreach ($p in $pictures.Values) { $p.Bitmap.Dispose() }`;
 execFileSync('powershell', ['-NoProfile', '-Command', ps], { stdio: 'inherit' });
 

@@ -917,6 +917,53 @@ button.bmc:hover { background: var(--hover); color: var(--text); }
 .p-item mark { background: none; color: var(--accent); font-weight: 600; }
 .palette-foot { display: flex; gap: 16px; padding: 10px 18px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 11.5px; flex: none; flex-wrap: wrap; }
 .palette-foot kbd { margin-right: 2px; }
+.palette-drop { display: contents; } /* (the results and the foot, as one frosted panel in the glass palette) */
+.glass-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+/* The palette in the middle of the window: the search bar is liquid glass (the page behind it bends at its rim: the
+   #palette-glass filter, palette.js paletteGlass) and the list under it frosted glass. Glass sees only what's behind
+   it up to the nearest element with a filter, opacity or mask, so the dimming is a layer of its own (::before), and
+   nothing round the palette fades: it only moves in. */
+#palette-backdrop.p-glass { background: none; backdrop-filter: none; animation: none; }
+#palette-backdrop.p-glass::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.26); animation: fade 0.12s ease; }
+.p-glass #palette { position: relative; gap: 10px; background: none; box-shadow: none; overflow: visible; border-radius: 0; animation: glass-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes glass-in { from { transform: translateY(-8px) scale(0.98); } }
+.p-glass .palette-input {
+  position: relative; height: 62px; border: 0; border-radius: 22px;
+  /* dark: the page behind dimmed a little and tinted, so light text reads even over a white page; light: brightened */
+  --glass-tint: 28%; --glass-light: 0.7;
+  /* black at the top, fading down to the clear glass */
+  --glass-shade: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.45) 40%, transparent 85%);
+  background: var(--glass-shade), color-mix(in srgb, var(--surface) var(--glass-tint), transparent);
+  backdrop-filter: url(#palette-glass) brightness(var(--glass-light));
+  /* the accent colour glowing in from the rim and out round it, so the bar stands out over any page */
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 26px color-mix(in srgb, var(--accent) 38%, transparent),
+    0 14px 34px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.18),
+    inset 0 0 18px color-mix(in srgb, var(--accent) 34%, transparent), inset 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+/* light catching the glass: brightest along the top left and bottom right of the rim */
+.p-glass .palette-input::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.2px; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.08) 32%, rgba(255, 255, 255, 0.02) 60%, rgba(255, 255, 255, 0.45));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+:root[data-theme="light"] .p-glass .palette-input { --glass-tint: 52%; --glass-light: 1.08; text-shadow: 0 1px 1px rgba(255, 255, 255, 0.55);
+  /* dark text: the black stops short of it */
+  --glass-shade: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), rgba(0, 0, 0, 0.25) 22%, transparent 40%); }
+.p-glass .palette-input .pi-mode { background: rgba(255, 255, 255, 0.12); color: var(--text-2); text-shadow: none; }
+.p-glass .palette-drop {
+  display: flex; flex-direction: column; min-height: 0; border-radius: 18px; overflow: hidden;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+.p-glass .palette-drop:has(.palette-results:empty) { display: none; }
+.p-glass .palette-results { min-height: 0; }
+.p-glass .palette-foot { border-top-color: rgba(255, 255, 255, 0.06); }
+/* less glass with Increase contrast (Settings → Accessibility) */
+body.a11y-contrast .p-glass .palette-input { background: var(--surface); backdrop-filter: none; text-shadow: none; }
+body.a11y-contrast .p-glass .palette-drop { background: var(--surface); backdrop-filter: none; }
 /* The palette at the address bar (Settings → Address bar: palette.js placePaletteAtBar), with no dimming behind it.
    Extended: the whole palette hangs from the bar, a little bigger all round so its search box sits over the bar. */
 #palette-backdrop.p-extended, #palette-backdrop.p-classic { display: block; padding: 0; background: transparent; backdrop-filter: none; animation: none; }
@@ -953,6 +1000,13 @@ body.addr-classic .urlbar { cursor: text; }
   animation: pop 0.16s ease;
 }
 .toast button { color: var(--accent); font-weight: 600; }
+/* the page's zoom, by the pointer, while Ctrl + scrolling (app.js zoomTip) */
+#zoom-tip.toast {
+  position: fixed; z-index: 60; padding: 6px 10px; gap: 6px; border-radius: 10px; pointer-events: none; font-weight: 600; font-variant-numeric: tabular-nums;
+  transform: translate(14px, 16px); transition: opacity 0.18s ease; animation: none;
+}
+#zoom-tip.toast:not(.on) { opacity: 0; }
+#zoom-tip svg { color: var(--accent); }
 /* higher contrast (Settings → Accessibility): solid, with a full accent edge */
 body.a11y-contrast .toast { background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--accent), var(--shadow); }
 
@@ -1652,6 +1706,14 @@ body.bm-bar-center .bmb-items { justify-content: safe center; } /* back to the l
 .tfolder.collapsed .tfolder-chev { transform: none; }
 .tfolder-icon { display: grid; place-items: center; color: var(--fc); flex: none; }
 .tfolder-icon .ic { fill: color-mix(in srgb, var(--fc) 30%, transparent); }
+.tfolder-emoji { width: 15px; font-size: 13px; line-height: 15px; text-align: center; }
+/* the folder icon dialog's emoji to pick from (tabfolders.js chooseFolderIcon) */
+.emoji-grid { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 2px; }
+.emoji-pick { min-width: 0; height: 30px; padding: 0; border-radius: 7px; font-size: 18px; line-height: 1; }
+.emoji-pick:hover, .emoji-pick:focus-visible { background: var(--hover); }
+.emoji-pick.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.emoji-grid { min-height: 128px; align-content: start; } /* (the dialog keeps its size as the matches change) */
+.emoji-none { grid-column: 1 / -1; padding: 12px 4px; color: var(--text-3, var(--text-2)); }
 .tfolder-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tfolder-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--surface); background: var(--fc); }
 .tfolder-tabs { display: flex; flex-direction: column; gap: 2px; margin-left: 13px; padding-left: 6px; border-left: 2px solid var(--fc); }

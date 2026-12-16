@@ -9,6 +9,16 @@ const PATCH_NOTES = [
     date: '2026-12-15',
     new: [
       ['App icons', 'Ultraviolet is the new default. In Settings → Appearance → App icon, you can switch to Porcelain, Eclipse, Solstice or the original Classic icon.'],
+      ['Zoom with Ctrl + scroll', 'Hold Ctrl and scroll to zoom smoothly. The zoom percentage appears next to the pointer.'],
+      ['Folder icons', 'Give any tab folder an emoji. Right-click a folder and choose Icon, then pick one or search by name.'],
+      ['Liquid Glass', 'The Control Palette now has a glass effect. Turn it off in Settings → Address bar → Control Palette.'],
+    ],
+    improved: [
+      ['Control Palette history', 'Recent pages appear below your open tabs. Scroll or arrow down to load ten more at a time.'],
+    ],
+    fixed: [
+      ['Windows icons', 'Your app icon choice now applies to the taskbar, shortcuts and Ultima’s installation folder.'],
+      ['Mac Dock icon', 'The icon uses more of the available space and keeps its corners transparent.'],
     ],
   },
   {

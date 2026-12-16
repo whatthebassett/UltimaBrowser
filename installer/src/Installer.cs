@@ -108,6 +108,8 @@ namespace UltimaSetup
             Stage?.Invoke("finish");
             var exe = System.IO.Path.Combine(dir, m.ExeName);
             payload.WriteUninstaller(System.IO.Path.Combine(dir, UninstallerName));
+            // A launcher in the install folder can follow the selected icon without altering the signed executable.
+            ShellLink.Create(System.IO.Path.Combine(dir, "Launch " + m.ProductName + ".lnk"), exe, dir, "Browse with Ultima", m.AppId);
             ShellLink.Create(StartMenuLink(m), exe, dir, "Browse with Ultima", m.AppId);
             if (desktopShortcut) ShellLink.Create(DesktopLink(m), exe, dir, "Browse with Ultima", m.AppId);
             else TryDelete(DesktopLink(m));

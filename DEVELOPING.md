@@ -44,6 +44,8 @@ The Mac version (Apple Silicon) is built locally on a Mac, since a Mac app can o
 
 Settings → Appearance → App icon lists the choices in `src/renderer/appicons.js`. Ultraviolet is the default for the executable and installer. The new icons come from `logos/variants/` and Classic uses `logos/1_purple_gradient_badge_transparent.png`. The welcome screen and installer use the bare emblem from `logos/ultima_browser_emblem_transparent.png`. After changing the artwork, run `npm run icons` on Windows.
 
+Windows needs real `.ico` paths for taskbar groups, the Jump List and shortcuts, so the build unpacks `assets/*.ico` outside the ASAR archive. Installed copies update their own shortcuts, including `Launch Ultima Browser.lnk` in the install folder. The executable keeps its embedded icon. On macOS, the default comes from the bundle at launch and custom Dock icons use the same 1024 px artwork as the icon build.
+
 ### Netflix and other protected video (Widevine)
 
 Ultima runs on [castLabs' Electron for Content Security](https://github.com/castlabs/electron-releases), a build of Electron with Google's Widevine DRM. It installs Widevine on first launch (the window waits up to 10 seconds for it) and keeps it updated. Streaming services like Netflix also require the app to carry a production **VMP signature**, which castLabs' free EVS service provides. One-time setup (needs Python 3):

@@ -180,14 +180,15 @@ window.addEventListener('resize', () => closeMenu(null));
 
 // ---------- dialogs ----------
 // showDialog({ title, message, buttons: [{ id, label, primary?, danger? }], checkbox?: { label, checked },
-//              fields?: [{ id, label, value }] })
+//              fields?: [{ id, label, value }], extra?: html above the fields, setup?: (el, finish) => {} })
 //   -> Promise<{ id, checked, values }>   (id is null when dismissed)
-function showDialog({ title, message, buttons, checkbox, fields, icon: ic }) {
+function showDialog({ title, message, buttons, checkbox, fields, icon: ic, extra, setup }) {
   return dialogTurn(() => new Promise((resolve) => {
     const el = h(`<div class="dlg-backdrop"><div class="dlg" role="dialog" aria-modal="true">
       ${ic ? `<div class="dlg-icon">${icon(ic, 22)}</div>` : ''}
       <div class="dlg-title">${esc(title)}</div>
       ${message ? `<div class="dlg-msg">${esc(message)}</div>` : ''}
+      ${extra || ''}
       ${checkbox ? `<label class="dlg-check"><input type="checkbox" ${checkbox.checked ? 'checked' : ''}> ${esc(checkbox.label)}</label>` : ''}
       ${(fields || []).map((f) => `<label class="dlg-field"><span>${esc(f.label)}</span><input class="field" type="${f.type === 'password' ? 'password' : 'text'}" data-field="${esc(f.id)}" value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder ?? '')}" spellcheck="false" autocomplete="off"></label>`).join('')}
       <div class="dlg-buttons">${buttons.map((b) => `<button class="btn ${b.primary ? 'primary' : ''} ${b.danger ? 'danger-fill' : ''}" data-id="${esc(b.id)}">${esc(b.label)}</button>`).join('')}</div>
@@ -215,6 +216,7 @@ function showDialog({ title, message, buttons, checkbox, fields, icon: ic }) {
         finish(e.target.dataset?.id || (buttons.find((b) => b.primary) || buttons[0]).id);
       }
     });
+    setup?.(el, finish);
     document.body.append(el);
     const first = el.querySelector('[data-field]');
     if (first) { first.focus(); first.select(); } else (el.querySelector('.btn.primary') || el.querySelector('.btn')).focus();

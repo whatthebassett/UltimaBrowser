@@ -55,7 +55,8 @@ function appIconRow() {
     <img src="../../assets/${file}.png" width="56" height="56" alt="" draggable="false">
     ${icon('check', 15)}${name}</label>`).join('');
   const desc = KEYS.platform === 'darwin' ? 'Changes the Dock icon while Ultima is running.'
-    : 'Changes the icon for all Ultima windows. Pinned shortcuts may keep the default icon.';
+    : KEYS.platform === 'win32' ? 'Changes the taskbar icon and, for installed copies, Ultima’s shortcuts and folder icon.'
+      : 'Changes the icon for all Ultima windows.';
   return sRow('App icon', desc, `<div class="app-icons" role="radiogroup" aria-label="App icon">${choices}</div>`, 'data-stack');
 }
 
@@ -367,6 +368,8 @@ const SETTINGS_TABS = [
       const s = B.settings;
       return sGroup('When you click the address bar', [
         sRow('Address bar', `Click one to choose. ${keyText('palette') ? `${esc(keyText('palette'))} always opens the Control Palette.` : ''}`, addressModeCards(), 'data-stack'),
+      ]) + sGroup('Control Palette', [
+        sRow('Liquid glass <span class="s-badge">Experimental</span>', 'The search bar bends the page behind it. Off, the palette is solid.', sSwitch('liquidGlassPalette')),
       ]) + sGroup('Loading animation', [
         sRow('Show while pages load', 'A moving gradient until the page has loaded. Off, a small status shows at the bottom instead.', sSwitch('loadingIndicator')),
         s.loadingIndicator !== false && sRow('Style', 'In the address bar, a glow along its bottom, or a line under the toolbar.',

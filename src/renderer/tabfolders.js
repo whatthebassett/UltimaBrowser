@@ -2,7 +2,7 @@
 // either regular tabs or pinned tabs (kept side by side in the sidebar) and collapses to its header. Like Chrome's
 // groups, a folder goes away when its last tab does. Folders of regular tabs belong to their window; pinned folders,
 // like pinned tabs, are in every window's sidebar (windows.js).
-B.folders = []; // { id, spaceId, name, color, collapsed, zone: 'normal' | 'pinned', auto?, autoName? } (auto: autogroup.js)
+B.folders = []; // { id, spaceId, name, color, collapsed, zone: 'normal' | 'pinned', emoji?, auto?, autoName? } (auto: autogroup.js)
 // set while many tabs are added at once (restoring, another window's sidebar): a folder whose tabs aren't there yet stays
 let holdFolders = false;
 
@@ -16,6 +16,7 @@ const COLOR_NAMES = { gray: 'Gray', blue: 'Blue', red: 'Red', yellow: 'Yellow', 
 const folderById = (id) => B.folders.find((f) => f.id === id) || null;
 const folderColor = (key) => (FOLDER_COLORS[key] || FOLDER_COLORS.gray)[document.documentElement.dataset.theme === 'light' ? 1 : 0];
 const folderTabs = (id) => B.tabs.filter((t) => t.folderId === id);
+const folderLabel = (f) => `${f.emoji ? `${f.emoji}  ` : ''}${f.name || 'Folder'}`; // (in menus)
 
 function initTabFolders(saved) {
   B.folders = (Array.isArray(saved) ? saved : [])
@@ -25,6 +26,7 @@ function initTabFolders(saved) {
 
 const cleanFolder = (f) => ({
   id: f.id, spaceId: f.spaceId, name: String(f.name || ''), color: FOLDER_COLORS[f.color] ? f.color : 'gray', collapsed: Boolean(f.collapsed), zone: f.zone === 'pinned' ? 'pinned' : 'normal',
+  ...(firstEmoji(f.emoji) ? { emoji: firstEmoji(f.emoji) } : {}), // its own icon, instead of the folder
   ...(typeof f.auto === 'string' ? { auto: f.auto, autoName: String(f.autoName || '') } : {}), // an automatic group (autogroup.js)
 });
 
@@ -76,7 +78,7 @@ function tabListHtml(tabs) {
     html += `<div class="tfolder ${f.collapsed ? 'collapsed' : ''}" data-folder="${f.id}" style="--fc:${folderColor(f.color)}; --n:${lone}; --s:${splits}">
       <div class="tfolder-head" data-folder-head="${f.id}" title="${esc(f.name || 'Folder')} — ${inside.length} tab${inside.length === 1 ? '' : 's'}\n${f.collapsed ? 'Click to expand' : 'Click to collapse'}, right-click for more">
         <span class="tfolder-chev">${icon('forward', 12)}</span>
-        <span class="tfolder-icon">${icon('folder', 15)}</span>
+        <span class="tfolder-icon">${folderIconHtml(f)}</span>
         <span class="tfolder-name">${esc(f.name || 'Folder')}</span>
         ${f.collapsed ? `<span class="tfolder-count">${inside.length}</span>` : ''}
         <button class="tfolder-add" data-folder-add title="New tab in this folder">${icon('plus', 14)}</button>
@@ -254,6 +256,56 @@ function slideFolderClosed(f, box) {
   });
 }
 
+// ---------- a folder's own icon: any emoji ----------
+const FOLDER_EMOJI = '📁 📂 🗂️ 💼 🏠 ⭐ ❤️ 🔥 ✨ 🎯 📌 🔖 📚 📝 🎓 🧪 💡 🛠️ ⚙️ 💻 📱 🎮 🎵 🎬 📺 📷 🎨 🛒 💰 📈 🗓️ ✉️ 💬 👥 🌍 ✈️ 🍔 ☕ ⚽ 🐶 🌱 🚀 🔒 📰'.split(' ');
+const folderIconHtml = (f) => (f.emoji ? `<span class="tfolder-emoji">${esc(f.emoji)}</span>` : icon('folder', 15));
+// the first emoji in some text (a flag, a keycap, a family or a skin tone counts as one), or ''
+function firstEmoji(text) {
+  if (typeof text !== 'string' || !text.trim()) return '';
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text.trim())) {
+    if (/\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u.test(segment)) return segment;
+  }
+  return '';
+}
+
+// Typing a name ("fox", "red heart") narrows the grid to the emoji it fits, the best one marked: Enter takes it.
+async function chooseFolderIcon(f) {
+  const hint = KEYS.platform === 'darwin' ? 'Ctrl + Cmd + Space' : 'Win + .';
+  const picks = (list, on) => list.map((e) => `<button class="emoji-pick ${e === on ? 'on' : ''}" data-emoji="${esc(e)}" title="${esc(EMOJI_NAMES.find((n) => n.emoji === e)?.words.join(' ') || '')}">${esc(e)}</button>`).join('');
+  let best = '';
+  const r = await showDialog({
+    title: 'Folder icon',
+    message: 'Pick one, or search by name.',
+    extra: `<div class="emoji-grid">${picks(FOLDER_EMOJI, f.emoji)}</div>`,
+    fields: [{ id: 'emoji', label: 'Emoji', value: f.emoji || '', placeholder: `Like “fox”, or ${hint} for any emoji` }],
+    setup: (el, finish) => {
+      const grid = $('.emoji-grid', el);
+      el.addEventListener('click', (e) => {
+        const pick = e.target.closest('[data-emoji]');
+        if (pick) { $('[data-field="emoji"]', el).value = pick.dataset.emoji; finish('ok'); }
+      });
+      $('[data-field="emoji"]', el).addEventListener('input', (e) => {
+        const text = e.target.value;
+        if (!text.trim() || firstEmoji(text)) { best = ''; grid.innerHTML = picks(FOLDER_EMOJI, firstEmoji(text) || f.emoji); return; }
+        const found = searchEmoji(text);
+        best = found[0] || '';
+        grid.innerHTML = found.length ? picks(found, best) : `<div class="emoji-none">No emoji named “${esc(text.trim())}”</div>`;
+      });
+    },
+    buttons: [...(f.emoji ? [{ id: 'reset', label: 'Use the folder' }] : []), { id: 'cancel', label: 'Cancel' }, { id: 'ok', label: 'Save', primary: true }],
+  });
+  if (r.id === 'reset') delete f.emoji;
+  else if (r.id === 'ok') {
+    const emoji = firstEmoji(r.values.emoji) || best;
+    if (emoji) f.emoji = emoji;
+    else if (!r.values.emoji.trim()) delete f.emoji;
+    else return toast('No emoji by that name');
+  } else return undefined;
+  renderTabs();
+  saveSession();
+  return undefined;
+}
+
 async function renameFolder(f) {
   const v = await editDialog({ title: 'Rename folder', fields: [{ id: 'name', label: 'Name', value: f.name }], ok: 'Save' });
   if (v) { f.name = v.name.trim(); renderTabs(); saveSession(); }
@@ -304,6 +356,7 @@ async function folderMenu(f, pos) {
     // a pinned tab belongs to a link, so a pinned folder has no "new tab" in it
     ...(pinned ? [] : [{ id: 'new-tab', label: 'New tab in folder', icon: 'plus' }]),
     { id: 'rename', label: 'Rename…' },
+    { id: 'icon', label: 'Icon…', icon: 'sparkle' },
     { label: 'Color', icon: 'palette', submenu: Object.keys(FOLDER_COLORS).map((c) => ({ id: `color:${c}`, label: COLOR_NAMES[c], swatch: folderColor(c), type: 'checkbox', checked: f.color === c })) },
     { id: 'toggle', label: f.collapsed ? 'Expand' : 'Collapse', icon: f.collapsed ? 'arrowDown' : 'arrowUp' },
     { id: 'pin', label: pinned ? 'Unpin folder' : 'Pin folder', icon: 'pin' },
@@ -316,6 +369,7 @@ async function folderMenu(f, pos) {
   switch (choice) {
     case 'new-tab': newTabInFolder(f); break;
     case 'rename': renameFolder(f); break;
+    case 'icon': chooseFolderIcon(f); break;
     case 'toggle': toggleFolder(f.id); break;
     case 'pin': moveFolder(f.id, pinned ? 'normal' : 'pinned'); break; // at the end, as a pinned or unpinned tab goes
     case 'unload': unloadFolder(f); break;
@@ -331,7 +385,7 @@ function tabFolderMenuItems(tab) {
   const others = B.folders.filter((f) => f.spaceId === tab.spaceId && f.id !== tab.folderId);
   return [
     { id: 'folder-new', icon: 'folder', label: 'Add tab to new folder', shortcut: 'tab-folder-new' },
-    ...(others.length ? [{ label: 'Add tab to folder', icon: 'folder', submenu: others.map((f) => ({ id: `folder:${f.id}`, label: f.name || 'Folder', swatch: folderColor(f.color) })) }] : []),
+    ...(others.length ? [{ label: 'Add tab to folder', icon: 'folder', submenu: others.map((f) => ({ id: `folder:${f.id}`, label: folderLabel(f), swatch: folderColor(f.color) })) }] : []),
     ...(tab.folderId ? [{ id: 'folder-remove', icon: 'minus', label: 'Remove from folder', shortcut: 'tab-folder-remove' }] : []),
   ];
 }

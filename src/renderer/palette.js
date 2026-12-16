@@ -109,6 +109,8 @@ function openPalette(mode = 'any', prefill = '') {
   const backdrop = $('#palette-backdrop');
   backdrop.classList.toggle('p-extended', P.at === 'extended');
   backdrop.classList.toggle('p-classic', P.at === 'classic');
+  // in the middle of the window: glass (see paletteGlass), unless it's turned off in Settings → Address bar
+  backdrop.classList.toggle('p-glass', P.at === 'palette' && B.settings.liquidGlassPalette !== false);
   $('.pi-icon').innerHTML = P.at === 'classic' ? icon('search', 14) : icon('command', 18);
   const input = $('#palette-input');
   input.placeholder = P.at === 'classic' ? 'Search or type a web address' : 'Search tabs, Waypoints, history, commands — or type a URL';
@@ -174,11 +176,12 @@ async function updatePalette() {
   const classic = P.at === 'classic';
   if (!commandsOnly && (q || !classic)) {
     const tabs = B.tabs
-      .filter((t) => (t.id !== B.activeId && t.spaceId === B.activeSpaceId) || q)
+      // before you type, the tabs that are awake (a search finds sleeping ones too)
+      .filter((t) => (t.id !== B.activeId && t.spaceId === B.activeSpaceId && !isUnloaded(t)) || q)
       .map((t) => ({ t, s: q ? Math.max(fuzzyScore(q, tabLabel(t)), fuzzyScore(q, t.title), fuzzyScore(q, t.url) * 0.8) : 1 }))
       .filter((x) => x.s > 0)
       .sort((a, b) => (q ? b.s - a.s : (b.t.lastActive || 0) - (a.t.lastActive || 0)))
-      .slice(0, q ? 5 : 6);
+      .slice(0, q ? 5 : Infinity); // (all of them, before you type)
     for (const { t } of tabs) {
       const space = spaceById(homeSpaceOf(t));
       const elsewhere = space && space.id !== B.activeSpaceId;
@@ -201,15 +204,70 @@ async function updatePalette() {
   P.items = items;
   P.sel = 0;
   renderPalette(q);
-  if (!q || commandsOnly) return;
+  P.hist = null;
+  if (commandsOnly || (classic && !q)) return;
+  // before you type, your latest history, a page at a time (no Waypoints: they're in the bar and the side page)
+  if (!q) { P.hist = { seq, offset: 0 }; moreHistory(); return; }
   const res = await window.ultima.search(q);
   if (seq !== P.seq) return; // a newer keystroke already rendered
   const open = new Set(B.tabs.map((t) => t.url));
   res.bookmarks = res.bookmarks.filter((b) => !open.has(b.url));
   res.history = res.history.filter((x) => !open.has(x.url));
+  const picked = items[P.sel];
+  // History right under the open tabs (above the commands); Waypoints at the end
+  const afterTabs = items.findLastIndex((it) => it.kind === 'tab' || it.group === '') + 1;
+  items.splice(afterTabs, 0, ...res.history.map(historyItem));
   for (const b of res.bookmarks) items.push({ group: 'Waypoints', kind: 'url', url: b.url, title: b.title, sub: b.url, fav: favHtml('', b.url, b.title), hint: icon('star', 13) });
-  for (const x of res.history) items.push({ group: 'History', kind: 'url', url: x.url, title: x.title || x.url, sub: x.url, fav: favHtml('', x.url, x.title) });
-  if (res.bookmarks.length || res.history.length) renderPalette(q); // (the selection stays where you moved it)
+  if (res.bookmarks.length || res.history.length) {
+    P.sel = Math.max(0, items.indexOf(picked)); // the selection stays on the row you moved to
+    renderPalette(q);
+  }
+}
+
+const historyItem = (x) => ({ group: 'History', kind: 'url', url: x.url, title: x.title || x.url, sub: x.url, fav: favHtml('', x.url, x.title) });
+
+// The next page of history under the tabs, before you type: 10 at first, then 10 more each time you scroll or arrow
+// down to the last one shown
+const HISTORY_PAGE = 10;
+async function moreHistory() {
+  const h = P.hist;
+  if (!h || h.loading || h.done) return;
+  h.loading = true;
+  const open = new Set(B.tabs.map((t) => t.url));
+  const add = [];
+  // a whole page shown: pages open in a tab are left out, so read on past them
+  while (add.length < HISTORY_PAGE && !h.done) {
+    const { items: rows, total } = await window.ultima.listHistory({ limit: HISTORY_PAGE, offset: h.offset });
+    if (h !== P.hist || h.seq !== P.seq) return; // typed since, or closed
+    for (const x of rows) {
+      if (add.length === HISTORY_PAGE) break;
+      h.offset += 1;
+      if (!open.has(x.url)) add.push(historyItem(x));
+    }
+    h.done = !rows.length || h.offset >= total;
+  }
+  h.loading = false;
+  if (!add.length) return;
+  const picked = P.items[P.sel];
+  const lastHist = P.items.findLastIndex((it) => it.group === 'History');
+  const at = lastHist >= 0 ? lastHist + 1 : P.items.findLastIndex((it) => it.kind === 'tab') + 1;
+  P.items.splice(at, 0, ...add);
+  P.sel = Math.max(0, P.items.indexOf(picked));
+  const box = $('#palette-results');
+  const top = box.scrollTop;
+  renderPalette('');
+  box.scrollTop = top;
+}
+
+// the last history row shown is in view (or chosen with the arrow keys): the next page
+function historyEndReached() {
+  if (!P.hist || P.hist.done) return false;
+  const last = P.items.findLastIndex((it) => it.group === 'History');
+  if (last < 0) return false;
+  if (P.sel === last) return true;
+  const el = $(`.p-item[data-i="${last}"]`);
+  const box = $('#palette-results');
+  return Boolean(el) && el.getBoundingClientRect().top < box.getBoundingClientRect().bottom && box.scrollTop > 0;
 }
 
 function renderPalette(q) {
@@ -234,6 +292,7 @@ function movePaletteSel(d) {
   P.sel = (P.sel + d + P.items.length) % P.items.length;
   $$('.p-item').forEach((el) => el.classList.toggle('sel', Number(el.dataset.i) === P.sel));
   $('.p-item.sel')?.scrollIntoView({ block: 'nearest' });
+  if (historyEndReached()) moreHistory();
 }
 
 function choosePaletteItem(i, background = false) {
@@ -271,7 +330,64 @@ function renderPaletteFoot() {
   ].join('');
 }
 
+// The search bar's liquid glass. Its SVG filter (index.html) moves each point of the page behind it by the colour of a
+// map drawn here for its size: nothing in the middle, more and more toward its rounded edge, as thick glass
+// bends what lies just past its rim into it (red is across, green down; 128 is still). Drawn again when its size changes.
+const GLASS_RIM = 16; // how far in from the edge the glass bends, in px
+function paletteGlass(box) {
+  const w = Math.round(box.offsetWidth);
+  const h = Math.round(box.offsetHeight);
+  if (!w || !h) return;
+  const r = Math.min(parseFloat(getComputedStyle(box).borderTopLeftRadius) || 0, h / 2, w / 2);
+  const k = Math.min(2, window.devicePixelRatio || 1);
+  const cw = Math.round(w * k);
+  const ch = Math.round(h * k);
+  const canvas = document.createElement('canvas');
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(cw, ch);
+  // how far inside the rounded box a point is (its distance from the edge, in px)
+  const depth = (x, y) => {
+    const qx = Math.abs(x - w / 2) - (w / 2 - r);
+    const qy = Math.abs(y - h / 2) - (h / 2 - r);
+    return r - (Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0));
+  };
+  for (let py = 0; py < ch; py++) {
+    for (let px = 0; px < cw; px++) {
+      const x = (px + 0.5) / k;
+      const y = (py + 0.5) / k;
+      const d = depth(x, y);
+      let dx = 0;
+      let dy = 0;
+      if (d > 0 && d < GLASS_RIM) {
+        // outward, the way the edge faces
+        const nx = depth(x - 0.5, y) - depth(x + 0.5, y);
+        const ny = depth(x, y - 0.5) - depth(x, y + 0.5);
+        const len = Math.hypot(nx, ny) || 1;
+        const t = 1 - d / GLASS_RIM;
+        const bend = t * t * (3 - 2 * t); // a rounded rim, steepest at the edge
+        dx = (nx / len) * bend;
+        dy = (ny / len) * bend;
+      }
+      const i = (py * cw + px) * 4;
+      img.data[i] = Math.round(128 + dx * 127);
+      img.data[i + 1] = Math.round(128 + dy * 127);
+      img.data[i + 2] = 128;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const map = $('#palette-glass-map');
+  for (const [k2, v] of Object.entries({ width: w, height: h })) { map.setAttribute(k2, v); $('#palette-glass').setAttribute(k2, v); }
+  $('#palette-glass').setAttribute('x', 0);
+  $('#palette-glass').setAttribute('y', 0);
+  map.setAttribute('href', canvas.toDataURL());
+}
+
 function initPalette() {
+  const glassBox = $('.palette-input');
+  new ResizeObserver(() => { if ($('#palette-backdrop').classList.contains('p-glass')) paletteGlass(glassBox); }).observe(glassBox);
   $('.pi-icon').innerHTML = icon('command', 18);
   const input = $('#palette-input');
   input.addEventListener('input', updatePalette);
@@ -285,6 +401,7 @@ function initPalette() {
     else if (act === 'palette.open-background') choosePaletteItem(P.sel, true);
     else closePalette();
   });
+  $('#palette-results').addEventListener('scroll', () => { if (historyEndReached()) moreHistory(); }, { passive: true });
   $('#palette-results').addEventListener('mousemove', (e) => {
     const el = e.target.closest('.p-item');
     if (el && Number(el.dataset.i) !== P.sel) { P.sel = Number(el.dataset.i); $$('.p-item').forEach((x) => x.classList.toggle('sel', x === el)); }

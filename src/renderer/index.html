@@ -104,9 +104,26 @@
         <input id="palette-input" placeholder="Search tabs, Waypoints, history, commands — or type a URL" spellcheck="false" autocomplete="off">
         <span class="pi-mode" id="palette-mode"></span>
       </div>
-      <div id="palette-results" class="palette-results"></div>
-      <div class="palette-foot" id="palette-foot"></div>
+      <div class="palette-drop">
+        <div id="palette-results" class="palette-results"></div>
+        <div class="palette-foot" id="palette-foot"></div>
+      </div>
     </div>
+    <!-- the search bar's liquid glass: the page behind bends at its rim (palette.js draws the map for its size) -->
+    <svg class="glass-defs" width="0" height="0" aria-hidden="true">
+      <filter id="palette-glass" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+        <feImage id="palette-glass-map" x="0" y="0" preserveAspectRatio="none" result="map"/>
+        <feDisplacementMap in="SourceGraphic" in2="map" scale="34" xChannelSelector="R" yChannelSelector="G" result="dr"/>
+        <feDisplacementMap in="SourceGraphic" in2="map" scale="36" xChannelSelector="R" yChannelSelector="G" result="dg"/>
+        <feDisplacementMap in="SourceGraphic" in2="map" scale="38" xChannelSelector="R" yChannelSelector="G" result="db"/>
+        <feColorMatrix in="dr" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>
+        <feColorMatrix in="dg" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>
+        <feColorMatrix in="db" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/>
+        <feBlend in="r" in2="g" mode="screen" result="rg"/>
+        <feBlend in="rg" in2="b" mode="screen" result="rgb"/>
+        <feColorMatrix in="rgb" type="saturate" values="1.5"/>
+      </filter>
+    </svg>
   </div>
 
   <div id="toasts"></div>
@@ -121,6 +138,7 @@
   <script src="accessibility.js"></script>
   <script src="tabs.js"></script>
   <script src="tabcolors.js"></script>
+  <script src="emojinames.js"></script>
   <script src="tabfolders.js"></script>
   <script src="autogroup.js"></script>
   <script src="split.js"></script>

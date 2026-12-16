@@ -21,8 +21,64 @@ const openInternal = (name) => {
 function zoom(tab, delta) {
   if (!ready(tab)) return;
   tab.zoom = delta === 0 ? 0 : Math.max(-5, Math.min(5, tab.zoom + delta));
-  tab.webview.setZoomLevel(baseZoomLevel() + tab.zoom); // on top of the default zoom (accessibility.js)
+  glideZoom(tab.webview, baseZoomLevel() + tab.zoom); // on top of the default zoom (accessibility.js)
   updateChrome();
+}
+
+// A page's zoom eases to its new size over a moment, instead of jumping (at once with Reduce motion). Another step
+// while it's still moving carries on from where it is.
+const zoomGlides = new WeakMap();
+const zoomTarget = (wv) => zoomGlides.get(wv)?.to ?? wv.getZoomLevel();
+function glideZoom(wv, to) {
+  const was = zoomGlides.get(wv);
+  if (was) cancelAnimationFrame(was.frame);
+  const from = was ? was.now : wv.getZoomLevel();
+  if (reducedMotion() || Math.abs(to - from) < 0.01) { zoomGlides.delete(wv); wv.setZoomLevel(to); return; }
+  const g = { to, now: from, frame: 0 };
+  const start = performance.now();
+  const MS = 220;
+  const frame = (t) => {
+    const k = Math.min(1, (t - start) / MS);
+    g.now = k < 1 ? from + (to - from) * (1 - (1 - k) ** 2) : to; // (ease out)
+    let more = k < 1;
+    try { wv.setZoomLevel(g.now); } catch { more = false; } // (the page went away)
+    if (zoomGlides.get(wv) !== g) return;
+    if (more) g.frame = requestAnimationFrame(frame);
+    else zoomGlides.delete(wv);
+  };
+  zoomGlides.set(wv, g);
+  g.frame = requestAnimationFrame(frame);
+}
+
+// Ctrl + mouse wheel over a page (main.js): zoom it a step, and show its new size by the pointer
+function onPageZoom({ webContentsId, zoomIn, x, y }) {
+  const step = zoomIn ? 0.5 : -0.5;
+  // (asked by the window itself: the page under the pointer, if it's over one)
+  const wv = webContentsId === null ? document.elementFromPoint(x, y)?.closest('webview')
+    : $$('webview').find((v) => { try { return v.getWebContentsId() === webContentsId; } catch { return false; } });
+  if (!wv) return;
+  const tab = B.tabs.find((t) => t.webview === wv && ready(t));
+  let level;
+  if (tab) {
+    zoom(tab, step);
+    level = baseZoomLevel() + tab.zoom;
+  } else {
+    // a page that isn't a tab (Glance, the Side Page)
+    level = Math.max(baseZoomLevel() - 5, Math.min(baseZoomLevel() + 5, zoomTarget(wv) + step));
+    glideZoom(wv, level);
+  }
+  zoomTip(Math.round(1.2 ** level * 100), zoomIn, x, y);
+}
+
+function zoomTip(pct, zoomIn, x, y) {
+  let tip = $('#zoom-tip');
+  if (!tip) document.body.append(tip = h('<div id="zoom-tip" class="toast" role="status"></div>'));
+  tip.innerHTML = `${icon(zoomIn ? 'zoomIn' : 'zoomOut', 14)}<span>${pct}%</span>`;
+  tip.style.left = `${Math.max(0, Math.min(x, innerWidth - 100))}px`;
+  tip.style.top = `${Math.max(0, Math.min(y, innerHeight - 50))}px`;
+  tip.classList.add('on');
+  clearTimeout(zoomTip.timer);
+  zoomTip.timer = setTimeout(() => tip.classList.remove('on'), 900);
 }
 
 // the saved logins for a tab's page and the frames in it (a sign-in form embedded from another site)
@@ -628,6 +684,7 @@ async function boot() {
   });
   // over the sidebar's blank space and the top bar (title bar to Windows) the buttons come from main.js instead
   window.ultima.on('mouse-nav', ({ back, x, y }) => mouseNav(back, document.elementFromPoint(x, y)));
+  window.ultima.on('page-zoom', onPageZoom);
   document.body.classList.toggle('glass', state.glass);
   applyTheme();
 

@@ -1,6 +1,15 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { launch } = require('./harness');
+const { launch, newProfile, removeProfile } = require('./harness');
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+
+test('Windows updates only this installation’s shortcuts and folder', { skip: process.platform !== 'win32' }, (t) => {
+  const profile = newProfile();
+  t.after(() => removeProfile(profile));
+  execFileSync(require('electron'), [path.join(__dirname, 'windowsicons.js'), `--user-data-dir=${profile}`],
+    { timeout: 20000, windowsHide: true, stdio: 'inherit' });
+});
 
 test('Appearance offers the app icons, changes the logo immediately and remembers the choice', async (t) => {
   let app = await launch();

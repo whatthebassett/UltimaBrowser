@@ -99,6 +99,7 @@ const DEFAULT_SETTINGS = {
   loadingTheme: 'space', // a built-in choice, 'custom', or one of loadingSaved ('saved:<id>')
   loadingSaved: [], // colors made with Custom and kept as choices of their own: { id, name, colors }
   addressBarMode: 'palette', // what clicking the address bar opens: palette, extended (palette at the bar) or classic
+  liquidGlassPalette: true, // the Control Palette in the middle of the window as liquid glass (experimental); off, solid
   translateTo: '', // the language pages are translated into: '' for Ultima's own
   translateAlways: [], // languages translated as their pages open
   translateNever: [], // languages the address bar doesn't offer to translate
@@ -2744,13 +2745,46 @@ function dataFolderLabel() {
 // ---- window ----
 function windowIcon() {
   const suffix = process.platform === 'win32' ? '.ico' : process.platform === 'darwin' ? '-mac.png' : '.png';
-  return path.join(__dirname, '..', '..', 'assets', appIconChoice(settings.data.appIcon).file + suffix);
+  const root = process.platform === 'win32' && app.isPackaged
+    ? path.join(process.resourcesPath, 'app.asar.unpacked') : app.getAppPath();
+  return path.join(root, 'assets', appIconChoice(settings.data.appIcon).file + suffix);
 }
 
-function applyAppIcon() {
+// Windows keeps the group's relaunch icon separately from the icon on each window.
+function setTaskbarIcon(win, file) {
+  win.setAppDetails({
+    appId: defaultBrowser.APP_ID,
+    appIconPath: file, appIconIndex: 0,
+    relaunchCommand: app.isPackaged ? `"${process.execPath}"` : `"${process.execPath}" "${app.getAppPath()}"`,
+    relaunchDisplayName: app.getName(),
+  });
+}
+
+function applyAppIcon(startup = false) {
   const file = windowIcon();
-  if (process.platform === 'darwin') app.dock?.setIcon(file);
-  else for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.setIcon(file);
+  if (process.platform === 'darwin') {
+    // Keep the bundle's native .icns on a normal launch. Only override it for a custom choice or in development.
+    if (!startup || !app.isPackaged || settings.data.appIcon !== APP_ICONS[0].id) app.dock?.setIcon(file);
+    return;
+  }
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue;
+    win.setIcon(file);
+    if (process.platform === 'win32') setTaskbarIcon(win, file);
+  }
+  if (process.platform !== 'win32') return;
+  if (app.isPackaged) {
+    // Let the first window open before looking up shell links. Always use the latest selection.
+    setImmediate(() => {
+      try {
+        require('./windowsicons').syncWindowsIcons({
+          shell, appId: defaultBrowser.APP_ID, exe: process.execPath, icon: windowIcon(),
+          appData: app.getPath('appData'), desktop: app.getPath('desktop'),
+        });
+      } catch (err) { console.warn('Could not update Ultima shortcuts', err.message); }
+    });
+  }
+  if (!startup) updateJumpList();
 }
 
 // The session file: the shared sidebar, and each open normal window's own tabs and place on screen.
@@ -2985,6 +3019,23 @@ function announceActiveTab(w) {
   if (wc && !wc.isDestroyed() && !isPrivate(wc)) dispatchExtEvent('tabs.onActivated', [{ tabId: wc.id, windowId: 0 }]);
 }
 
+// Ctrl + mouse wheel. Electron only asks for a zoom, twice for each notch, and from the window when the wheel came to
+// the page through it (a real mouse), so the window (app.js onPageZoom) zooms the page under the pointer a step and
+// shows its new size there.
+let lastZoomAsk = { at: 0, host: null };
+function pageZoomAsked(wc, direction) {
+  const w = windowOf(wc);
+  if (!w || w.win.isDestroyed()) return;
+  const now = performance.now();
+  if (lastZoomAsk.host === w && now - lastZoomAsk.at < 8) return; // (the same notch again)
+  lastZoomAsk = { at: now, host: w };
+  const host = w.win.webContents;
+  const p = screen.getCursorScreenPoint();
+  const b = w.win.getContentBounds();
+  const z = host.getZoomFactor() || 1;
+  host.send('page-zoom', { webContentsId: wc === host ? null : wc.id, zoomIn: direction === 'in', x: (p.x - b.x) / z, y: (p.y - b.y) / z });
+}
+
 app.on('web-contents-created', (_e, wc) => {
   // extension pages (popups, options, offscreen documents) report their errors to the extension log
   wc.on('console-message', (d) => {
@@ -2993,6 +3044,7 @@ app.on('web-contents-created', (_e, wc) => {
       if (extId && (d.level === 'error' || d.level === 'warning')) extLog(extId, `${new URL(wc.getURL()).pathname.slice(1)}:${d.lineNumber}`, d.level, d.message);
     } catch { /* logging must never break browsing */ }
   });
+  wc.on('zoom-changed', (_ev, direction) => pageZoomAsked(wc, direction));
   if (wc.getType() !== 'webview') return;
   // extension pages (popups, extension tabs) keep their extension's background alive until they close or leave
   const id = wc.id;
@@ -3885,7 +3937,8 @@ function writeJumpList({ tabs = true } = {}) {
   JUMP.timer = null;
   if (process.platform !== 'win32') return;
   const before = app.isPackaged ? '' : `"${app.getAppPath()}" `; // (a development copy runs as electron.exe <folder>)
-  const item = (title, arg, description = title) => ({ type: 'task', program: process.execPath, args: `${before}${arg}`, iconPath: process.execPath, iconIndex: 0, title, description });
+  const iconPath = windowIcon();
+  const item = (title, arg, description = title) => ({ type: 'task', program: process.execPath, args: `${before}${arg}`, iconPath, iconIndex: 0, title, description });
   const newWindows = [item('New window', NEW_WINDOW), item('New private window', NEW_PRIVATE_WINDOW)];
   let groups = [];
   try { if (tabs) groups = jumpListTabs(item); } catch { /* no tabs this time */ }
@@ -3958,7 +4011,8 @@ app.whenReady().then(() => {
   const dir = app.getPath('userData');
   settings = new JsonStore(dir, 'settings', DEFAULT_SETTINGS);
   settings.data.appIcon = appIconChoice(settings.data.appIcon).id;
-  applyAppIcon();
+  if (process.platform === 'win32') app.on('browser-window-created', (_event, win) => setTaskbarIcon(win, windowIcon()));
+  applyAppIcon(true);
   // Glance first had a switch per gesture; now it's one choice
   for (const k of ['glanceAlt', 'glanceShift', 'glanceHold']) delete settings.data[k];
   syncNativeTheme();
